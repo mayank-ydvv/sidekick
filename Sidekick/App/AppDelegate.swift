@@ -90,6 +90,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { await LangProbe.run(env: env) }
             return
         }
+        if LaunchFlags.bool("meetingLifecycleProbe") {
+            // start → two 5 s chunks → stop, counting audio only (nothing transcribed or kept).
+            Task {
+                let m = env.meetingNotes!
+                m.countOnly = true
+                m.chunkSeconds = 5
+                await m.start(callApp: nil)
+                print("MEETING started phase=\(m.phase) islandNotes=\(env.island.notesSince != nil) live=\(env.island.live.map(\.id))")
+                try? await Task.sleep(nanoseconds: 11_000_000_000)
+                m.stop()
+                while m.phase != .idle { try? await Task.sleep(nanoseconds: 200_000_000) }
+                print("MEETING stopped phase=\(m.phase) islandNotes=\(env.island.notesSince != nil) alert=\(String(describing: env.island.alert?.kind))")
+                fflush(stdout); exit(0)
+            }
+            return
+        }
         if let dir = LaunchFlags.string("meetingProbe") {
             // me.wav / them.wav (16 kHz mono): the call's sound first, then you — as two people taking turns.
             Task {

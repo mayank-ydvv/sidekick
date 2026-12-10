@@ -28,8 +28,11 @@ final class MeetingNotes {
     private var startedAt = Date()
     private var callApp: String?
 
-    static let chunkSeconds: TimeInterval = 30
+    var chunkSeconds: TimeInterval = 30
+    /// Lifecycle probe: count the audio instead of transcribing it (nothing is kept).
+    var countOnly = false
     static let maxDuration: TimeInterval = 3 * 3600
+    static let callEndGrace: TimeInterval = 20
 
     /// Called when notes are saved (the note's title) so the notch can offer to open them.
     var onSaved: ((String) -> Void)?
@@ -86,12 +89,20 @@ final class MeetingNotes {
     }
 
     private func run() async {
-        var nextFlush = Date().addingTimeInterval(Self.chunkSeconds)
+        var nextFlush = Date().addingTimeInterval(chunkSeconds)
+        var callGoneSince: Date?
         while !stopRequested, !Task.isCancelled {
             try? await Task.sleep(nanoseconds: 500_000_000)
             if Date().timeIntervalSince(startedAt) >= Self.maxDuration { stopRequested = true }
+            // Started on a call: when the call has ended (for a while — talking to sidekick briefly hides it), wrap up.
+            if callApp != nil {
+                if island.call == nil {
+                    callGoneSince = callGoneSince ?? Date()
+                    if Date().timeIntervalSince(callGoneSince!) >= Self.callEndGrace { stopRequested = true }
+                } else { callGoneSince = nil }
+            }
             if Date() >= nextFlush {
-                nextFlush = Date().addingTimeInterval(Self.chunkSeconds)
+                nextFlush = Date().addingTimeInterval(chunkSeconds)
                 await flush()
             }
         }
@@ -118,11 +129,15 @@ final class MeetingNotes {
 
     private func flush() async {
         await transcribeChunk(mine: mic.drain(), theirs: system.drain(),
-                              offset: Date().timeIntervalSince(startedAt) - Self.chunkSeconds)
+                              offset: Date().timeIntervalSince(startedAt) - chunkSeconds)
     }
 
     private func transcribeChunk(mine: [Float], theirs: [Float], offset: TimeInterval) async {
         let turns = MeetingTranscript.turns(mic: mine, system: theirs)
+        if countOnly {
+            print("MEETING chunk mic=\(mine.count) system=\(theirs.count) turns=\(turns.count) phase=\(phase)"); fflush(stdout)
+            return
+        }
         let lang = settings.data.language.isEmpty ? nil : settings.data.language
         for t in turns {
             let samples = Array(t.speaker == .me ? mine[t.range] : theirs[t.range])
