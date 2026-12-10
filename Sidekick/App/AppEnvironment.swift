@@ -364,7 +364,7 @@ final class AppEnvironment {
     }
 
     func showOnboarding() {
-        windows.show(id: "onboarding", title: "welcome to sidekick", size: CGSize(width: 560, height: 640)) {
+        windows.show(id: "onboarding", title: "welcome to sidekick", size: CGSize(width: 640, height: 620)) {
             OnboardingView(env: self)
         }
     }

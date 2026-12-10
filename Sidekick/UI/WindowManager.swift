@@ -5,6 +5,8 @@ import SwiftUI
 @MainActor
 final class WindowManager {
     private var windows: [String: NSWindow] = [:]
+    /// Snapshot tool: open windows off-screen and never take focus from what you're doing.
+    static var offscreen = false
 
     func show<V: View>(id: String, title: String, size: CGSize, @ViewBuilder content: () -> V) {
         if let w = windows[id] {
@@ -22,6 +24,11 @@ final class WindowManager {
         w.setContentSize(size)
         w.center()
         windows[id] = w
+        if Self.offscreen {
+            w.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+            w.orderFrontRegardless()
+            return
+        }
         NSApp.activate(ignoringOtherApps: true)
         w.makeKeyAndOrderFront(nil)
     }

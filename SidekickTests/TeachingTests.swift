@@ -112,9 +112,11 @@ final class AppSkillsTests: XCTestCase {
     }
 
     func testBundledSkillsAllHaveMatchKeys() throws {
-        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sidekick/Resources/AppSkills")
+        // Read the copies built into the app (reading the source folder on the Desktop made macOS ask for
+        // Desktop access on every test run). App skills are the files named after a bundle id or a domain.
+        let dir = try XCTUnwrap(Bundle.main.resourceURL)
         let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "md" && $0.deletingPathExtension().lastPathComponent.contains(".") }
         XCTAssertGreaterThanOrEqual(files.count, 21)
         for f in files {
             let text = try String(contentsOf: f, encoding: .utf8)

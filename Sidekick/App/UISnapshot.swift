@@ -9,6 +9,7 @@ enum UISnapshot {
     static func run(env: AppEnvironment, folder: String) async {
         let dir = URL(fileURLWithPath: (folder as NSString).expandingTildeInPath, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        WindowManager.offscreen = true
 
         let notch = NotchController { c in AnyView(ChatView(ctx: env.chatContext(c))) }
         notch.ui.island = env.island
@@ -40,9 +41,13 @@ enum UISnapshot {
         }
         window("sidekick settings")?.close()
 
-        env.showOnboarding()
-        await settle(1.0)
-        save(window("welcome to sidekick")?.contentView?.superview, "setup", dir)
+        for step in 0..<4 {
+            OnboardingView.snapshotStep = step
+            env.showOnboarding()
+            await settle(1.2)
+            save(window("welcome to sidekick")?.contentView?.superview, "setup-\(step)", dir)
+            env.windows.close(id: "onboarding")
+        }
 
         print("SNAPSHOT done → \(dir.path)"); fflush(stdout)
         exit(0)
