@@ -4,44 +4,27 @@ import XCTest
 
 @MainActor
 final class ScreenPresenceTests: XCTestCase {
-    private let screen = CGRect(x: 0, y: 0, width: 1470, height: 956)
-    private let dock = FullscreenDetector.WindowInfo(owner: "Dock", pid: 10, layer: 20, bounds: CGRect(x: 0, y: 0, width: 1470, height: 956))
-    private func app(_ r: CGRect, pid: pid_t = 50) -> FullscreenDetector.WindowInfo {
-        .init(owner: "Video", pid: pid, layer: 0, bounds: r)
+    private func display(_ id: String, type: Int) -> [String: Any] {
+        ["Display Identifier": id, "Current Space": ["type": type, "id64": 3]]
     }
 
-    func testFullscreenVideoBelowTheNotch() {
-        let w = app(CGRect(x: 0, y: 33, width: 1470, height: 923))
-        XCTAssertTrue(FullscreenDetector.isFullscreen([w], screen: screen, menuBar: 32, ownPID: 1))
+    func testFullscreenSpaceOnThisDisplay() {
+        XCTAssertTrue(FullscreenDetector.isFullscreen([display("ABC-1", type: 4)], displayID: "abc-1"))
     }
 
-    func testFullscreenBehindTheNotch() {
-        let w = app(CGRect(x: 0, y: 0, width: 1470, height: 956))
-        XCTAssertTrue(FullscreenDetector.isFullscreen([w], screen: screen, menuBar: 32, ownPID: 1))
+    func testNormalDesktopIsNotFullscreenEvenWithAMaximisedWindow() {
+        XCTAssertFalse(FullscreenDetector.isFullscreen([display("ABC-1", type: 0)], displayID: "ABC-1"))
     }
 
-    func testDockPresentMeansNormalSpaceEvenWithBigWindow() {
-        let w = app(CGRect(x: 0, y: 33, width: 1470, height: 923))
-        XCTAssertFalse(FullscreenDetector.isFullscreen([dock, w], screen: screen, menuBar: 32, ownPID: 1))
+    func testOtherDisplaysFullscreenDoesntCount() {
+        let spaces = [display("EXT-2", type: 4), display("ABC-1", type: 0)]
+        XCTAssertFalse(FullscreenDetector.isFullscreen(spaces, displayID: "ABC-1"))
+        XCTAssertTrue(FullscreenDetector.isFullscreen(spaces, displayID: "EXT-2"))
     }
 
-    func testSmallWindowIsNotFullscreen() {
-        let w = app(CGRect(x: 100, y: 100, width: 800, height: 600))
-        XCTAssertFalse(FullscreenDetector.isFullscreen([w], screen: screen, menuBar: 32, ownPID: 1))
-    }
-
-    func testOwnWindowsAndOtherScreensDontCount() {
-        let own = app(CGRect(x: 0, y: 33, width: 1470, height: 923), pid: 1)
-        XCTAssertFalse(FullscreenDetector.isFullscreen([own], screen: screen, menuBar: 32, ownPID: 1))
-        // Dock on another display doesn't make this one "normal".
-        let otherDock = FullscreenDetector.WindowInfo(owner: "Dock", pid: 10, layer: 20, bounds: CGRect(x: 1470, y: 0, width: 1920, height: 1080))
-        let w = app(CGRect(x: 0, y: 33, width: 1470, height: 923))
-        XCTAssertTrue(FullscreenDetector.isFullscreen([otherDock, w], screen: screen, menuBar: 32, ownPID: 1))
-    }
-
-    func testCGRectFlipsToTopLeftOrigin() {
-        let r = FullscreenDetector.cgRect(CGRect(x: 1470, y: 100, width: 1920, height: 1080), primaryHeight: 956)
-        XCTAssertEqual(r, CGRect(x: 1470, y: -224, width: 1920, height: 1080))
+    func testSharedSpacesUseTheMainEntry() {
+        XCTAssertTrue(FullscreenDetector.isFullscreen([display("Main", type: 4)], displayID: "ABC-1"))
+        XCTAssertFalse(FullscreenDetector.isFullscreen([], displayID: "ABC-1"))
     }
 
     func testTransparentCursorImageCountsAsHidden() {

@@ -38,44 +38,37 @@ enum PointerVisibility {
 }
 
 /// Is an app in native full screen (a video, a game) on this screen?
-/// A full-screen Space has no Dock window and one app window covering the whole screen below the menu bar.
+/// Asks the window server what kind of Space each display is showing: a full-screen Space is type 4, a normal
+/// desktop type 0. (Guessing from window sizes and the Dock's window broke with an auto-hiding Dock and a
+/// maximised window.)
 @MainActor
 enum FullscreenDetector {
-    struct WindowInfo: Equatable {
-        var owner: String
-        var pid: pid_t
-        var layer: Int
-        var bounds: CGRect   // CoreGraphics coordinates (top-left origin of the primary display)
-    }
+    private typealias MainConnection = @convention(c) () -> Int32
+    private typealias CopySpaces = @convention(c) (Int32) -> Unmanaged<CFArray>?
+
+    private static let copySpaces: (() -> [[String: Any]])? = {
+        guard let h = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY),
+              let main = dlsym(h, "SLSMainConnectionID"), let copy = dlsym(h, "SLSCopyManagedDisplaySpaces") else { return nil }
+        let connection = unsafeBitCast(main, to: MainConnection.self)()
+        let fn = unsafeBitCast(copy, to: CopySpaces.self)
+        return { (fn(connection)?.takeRetainedValue() as? [[String: Any]]) ?? [] }
+    }()
+
+    static let fullscreenSpaceType = 4
 
     static func isFullscreen(on screen: NSScreen) -> Bool {
-        guard let raw = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
-        else { return false }
-        let windows = raw.compactMap { d -> WindowInfo? in
-            guard let layer = d[kCGWindowLayer as String] as? Int,
-                  let b = d[kCGWindowBounds as String] as? [String: Double],
-                  let pid = d[kCGWindowOwnerPID as String] as? Int32 else { return nil }
-            return WindowInfo(owner: d[kCGWindowOwnerName as String] as? String ?? "", pid: pid, layer: layer,
-                              bounds: CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0))
-        }
-        let primaryHeight = NSScreen.screens.first?.frame.height ?? screen.frame.height
-        return isFullscreen(windows, screen: cgRect(screen.frame, primaryHeight: primaryHeight),
-                            menuBar: max(screen.safeAreaInsets.top, NSStatusBar.system.thickness),
-                            ownPID: ProcessInfo.processInfo.processIdentifier)
+        guard let copySpaces,
+              let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
+              let uuid = CGDisplayCreateUUIDFromDisplayID(CGDirectDisplayID(number.uint32Value))?.takeRetainedValue(),
+              let id = CFUUIDCreateString(nil, uuid) as String? else { return false }
+        return isFullscreen(copySpaces(), displayID: id)
     }
 
-    /// Pure rule (tested): no Dock window on the screen, and an app window spans it edge to edge.
-    nonisolated static func isFullscreen(_ windows: [WindowInfo], screen: CGRect, menuBar: CGFloat, ownPID: pid_t) -> Bool {
-        let dockHere = windows.contains { $0.owner == "Dock" && $0.layer == 20 && $0.bounds.intersects(screen) }
-        guard !dockHere else { return false }
-        return windows.contains { w in
-            w.layer == 0 && w.pid != ownPID
-                && w.bounds.minX <= screen.minX + 1 && w.bounds.maxX >= screen.maxX - 1
-                && w.bounds.maxY >= screen.maxY - 1 && w.bounds.height >= screen.height - menuBar - 2
-        }
-    }
-
-    nonisolated static func cgRect(_ r: CGRect, primaryHeight: CGFloat) -> CGRect {
-        CGRect(x: r.minX, y: primaryHeight - r.maxY, width: r.width, height: r.height)
+    /// Pure rule (tested). With "Displays have separate Spaces" off there is one entry, called "Main".
+    nonisolated static func isFullscreen(_ displays: [[String: Any]], displayID: String) -> Bool {
+        let entry = displays.first { ($0["Display Identifier"] as? String)?.caseInsensitiveCompare(displayID) == .orderedSame }
+            ?? displays.first { ($0["Display Identifier"] as? String) == "Main" }
+        guard let current = entry?["Current Space"] as? [String: Any] else { return false }
+        return (current["type"] as? Int) == fullscreenSpaceType
     }
 }
