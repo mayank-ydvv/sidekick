@@ -41,6 +41,8 @@ struct SettingsData: Codable, Equatable {
     var alwaysOnKey: ModifierSet = [.control]
     var homeChord: KeyChord = .home
     var polishDictation = false
+    /// Match each app's style and understand "scratch that" / "make that shorter".
+    var smartDictation = true
     // Buddy
     var showBuddy = true
     /// The text bubble next to the cursor (status otherwise lives in the notch).
@@ -100,6 +102,7 @@ extension SettingsData {
         if let v = try? c.decodeIfPresent(type(of: alwaysOnKey), forKey: .alwaysOnKey) { alwaysOnKey = v }
         if let v = try? c.decodeIfPresent(type(of: homeChord), forKey: .homeChord) { homeChord = v }
         if let v = try? c.decodeIfPresent(type(of: polishDictation), forKey: .polishDictation) { polishDictation = v }
+        if let v = try? c.decodeIfPresent(type(of: smartDictation), forKey: .smartDictation) { smartDictation = v }
         if let v = try? c.decodeIfPresent(type(of: showBuddy), forKey: .showBuddy) { showBuddy = v }
         if let v = try? c.decodeIfPresent(type(of: showCursorBubble), forKey: .showCursorBubble) { showCursorBubble = v }
         if let v = try? c.decodeIfPresent(type(of: dockBuddy), forKey: .dockBuddy) { dockBuddy = v }

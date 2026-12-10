@@ -161,6 +161,25 @@ final class TextInserter {
         return true
     }
 
+    /// Selects text we inserted earlier, if it's still exactly where we put it. Returns the selected text.
+    func selectInserted(_ r: Result) -> String? {
+        guard let el = r.element, let before = r.valueAfter, let range = r.insertedRange,
+              let now = Self.value(el), NSMaxRange(range) <= (now as NSString).length,
+              NSMaxRange(range) <= (before as NSString).length else { return nil }
+        let ours = (before as NSString).substring(with: range)
+        guard (now as NSString).substring(with: range) == ours else { return nil }   // edited since: leave it alone
+        var cf = CFRange(location: range.location, length: range.length)
+        guard let v = AXValueCreate(.cfRange, &cf),
+              AXUIElementSetAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, v) == .success,
+              Self.selectedRange(el) == range else { return nil }
+        return ours
+    }
+
+    /// Deletes the current selection (backspace works in every app, Chromium/Electron included).
+    func deleteSelection() async {
+        await Self.keystroke(51, [])
+    }
+
     static func keystroke(_ key: CGKeyCode, _ flags: CGEventFlags) async {
         await ComputerUse.waitForModifiersReleased()
         let src = CGEventSource(stateID: .privateState)

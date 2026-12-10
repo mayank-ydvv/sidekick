@@ -52,6 +52,10 @@ speech-to-text) runs locally.
 ### ⌨️ Dictation
 - Hold **fn⌃** to dictate into any app (double-tap for hands-free). Cleans up filler words, learns from your
   corrections and keeps a personal dictionary.
+- Matches the app: casual in chats (no full stop on one-liners), proper sentences in email, literal in terminals and
+  code editors.
+- Voice edits: say "scratch that" to remove what you just dictated (or "…, scratch that, …" mid-sentence), or
+  "make that shorter" / "make it more formal" / "translate this to Hindi" to rewrite your selection or your last dictation.
 
 ### 🧠 Memory
 - A plain-markdown profile you can read and edit, organised into **About me, Work & projects, Preferences, People,

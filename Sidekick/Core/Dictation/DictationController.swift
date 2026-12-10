@@ -1,7 +1,8 @@
 import AppKit
 
 /// Hold Fn+Control to dictate into any app; double-tap for hands-free (tap again or 3 s of silence to stop).
-/// Never calls Gemini unless "polish with ai" is turned on.
+/// Smart dictation matches the app's style (casual in chat, literal in code) and understands "scratch that" and
+/// "make that shorter". Only voice edits and "polish with ai" call an ai model.
 @MainActor
 final class DictationController {
     enum Mode: Equatable { case idle, holding, handsFree, processing }
@@ -23,6 +24,9 @@ final class DictationController {
     private var lastVoiceAt: TimeInterval = 0
     private var heardVoice = false
     private var work: Task<Void, Never>?
+    /// What we typed last, so "scratch that" / "make that shorter" can find it again.
+    private var lastInsert: (result: TextInserter.Result, at: TimeInterval)?
+    static let editWindow: TimeInterval = 120
 
     /// Lets the talk coordinator know the mic is busy.
     var isBusy: Bool { mode != .idle }
@@ -147,34 +151,87 @@ final class DictationController {
         var text = TalkCoordinator.cleanTranscript(raw)
         guard text.count >= 2, !Task.isCancelled else { return }
         text = dictionary.apply(TextCleaner.clean(text))
-        if settings.data.polishDictation, !dryRun { text = await polish(text) }
+        let smart = settings.data.smartDictation
+        if smart, let command = DictationCommand.parse(text), !dryRun, await perform(command) { return }
+        if smart { text = DictationCommand.dropScratched(text) }
+        guard !text.isEmpty else { return }
+        let style = smart ? DictationStyle.of(bundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier) : .document
+        if settings.data.polishDictation, !dryRun { text = await polish(text, style: style) }
+        text = style.apply(text)
         if dryRun { lastDryRunText = text; return }
         guard !Task.isCancelled, let result = await inserter.insert(text) else { return }
+        lastInsert = (result, now)
         watcher.watch(result)
     }
 
-    /// Optional Flash-Lite cleanup with a short timeout; falls back to the local text.
-    private func polish(_ text: String) async -> String {
-        let model = settings.data.cheapModel
+    /// The last thing we typed, if it's recent and still exactly where we put it — selected, ready to change.
+    private func selectLastInsert() -> String? {
+        guard let last = lastInsert, now - last.at <= Self.editWindow else { return nil }
+        return inserter.selectInserted(last.result)
+    }
+
+    /// Runs a voice edit. Returns false when there's nothing to edit, so the words get typed as normal dictation.
+    private func perform(_ command: DictationCommand) async -> Bool {
+        switch command {
+        case .scratch:
+            guard selectLastInsert() != nil else { NSSound.beep(); return true }   // never type "scratch that"
+            await inserter.deleteSelection()
+            lastInsert = nil
+            return true
+        case .rewrite(let instruction):
+            // Your selection first; otherwise what you just dictated.
+            let field = TextInserter.focusedField()
+            let target: String
+            if let sel = field?.selected, !sel.trimmingCharacters(in: .whitespaces).isEmpty { target = sel }
+            else if let ours = selectLastInsert() { target = ours.trimmingCharacters(in: .whitespaces) }
+            else { return false }
+            let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            guard let edited = await rewrite(target, instruction: instruction) else { NSSound.beep(); return true }
+            if await inserter.replace(with: edited, expectedApp: pid) { lastInsert = nil }
+            return true
+        }
+    }
+
+    /// "make that shorter" applied to `text` by the ai (free providers, Gemini, or on-device). nil on failure.
+    private func rewrite(_ text: String, instruction: String) async -> String? {
         let req = GeminiRequest(
-            model: model,
-            system: "You clean up dictated text. Fix punctuation, capitalization and obvious grammar slips. Keep the wording, tone and language (including Hinglish). Output only the cleaned text, nothing else.",
+            model: settings.data.cheapModel,
+            system: "You edit text for the user. Apply their instruction to the text and output ONLY the edited text — no quotes, no notes. Keep their meaning and voice unless the instruction says otherwise.",
+            turns: [GeminiTurn(role: .user, text: "Instruction: \(instruction)\n\nText:\n\(text)")],
+            thinkingLevel: "minimal",
+            maxOutputTokens: 1024
+        )
+        let out = await collect(req, timeout: 10)
+        return out?.isEmpty == false ? out : nil
+    }
+
+    /// Streams a request to the end with a timeout. nil on error or timeout.
+    private func collect(_ req: GeminiRequest, timeout: Double) async -> String? {
+        let gemini = gemini
+        let task = Task { () -> (String, TokenUsage?, String?) in
+            var out = ""
+            var u: TokenUsage?
+            var model: String?
+            for try await c in gemini.stream(req) { out += c.text; if let cu = c.usage { u = cu }; if let m = c.model { model = m } }
+            return (out, u, model)
+        }
+        let timer = Task { try await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000)); task.cancel() }
+        defer { timer.cancel() }
+        guard let (out, u, model) = try? await task.value else { return nil }
+        if let u { usage.record(model: model ?? req.model, usage: u) }
+        return out.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Optional ai cleanup with a short timeout; falls back to the local text.
+    private func polish(_ text: String, style: DictationStyle) async -> String {
+        let req = GeminiRequest(
+            model: settings.data.cheapModel,
+            system: "You clean up dictated text. Fix punctuation, capitalization and obvious grammar slips, and drop false starts. Keep the wording, tone and language (including Hinglish). \(style.polishHint) Output only the cleaned text, nothing else.",
             turns: [GeminiTurn(role: .user, text: text)],
             thinkingLevel: "minimal",
             maxOutputTokens: 1024
         )
-        let gemini = gemini
-        let collect = Task { () -> (String, TokenUsage?) in
-            var out = ""
-            var u: TokenUsage?
-            for try await c in gemini.stream(req) { out += c.text; if let cu = c.usage { u = cu } }
-            return (out, u)
-        }
-        let timeout = Task { try await Task.sleep(nanoseconds: 3_000_000_000); collect.cancel() }
-        defer { timeout.cancel() }
-        guard let (out, u) = try? await collect.value else { return text }
-        if let u { usage.record(model: model, usage: u) }
-        let cleaned = out.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleaned = await collect(req, timeout: 3) ?? ""
         return cleaned.isEmpty ? text : cleaned
     }
 

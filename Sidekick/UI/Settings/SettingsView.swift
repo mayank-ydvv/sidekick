@@ -95,6 +95,10 @@ private struct GeneralTab: View {
                     Text(env.state.hotkeyInstalled ? "active" : "need accessibility permission")
                         .foregroundStyle(env.state.hotkeyInstalled ? .green : .orange)
                 }
+                Toggle(isOn: $s.data.smartDictation) {
+                    Text("smart dictation")
+                    Text("casual in chats, literal in terminals. say “scratch that” to undo, or “make that shorter” to rewrite your selection or what you just said.")
+                }
                 Toggle("polish dictation with ai (uses the cheap model)", isOn: $s.data.polishDictation)
                 Toggle("read the browser url for context", isOn: $s.data.readBrowserURL)
                 Toggle("quiet mode on calls, screen sharing and focus", isOn: $s.data.quietMode)
