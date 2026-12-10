@@ -38,8 +38,8 @@ targets:
       path: Sidekick/Info.plist
       properties:
         CFBundleDisplayName: Sidekick
-        CFBundleShortVersionString: "0.16.0"
-        CFBundleVersion: "16"
+        CFBundleShortVersionString: "0.17.0"
+        CFBundleVersion: "17"
         LSUIElement: true
         LSMinimumSystemVersion: "14.2"
         NSMicrophoneUsageDescription: "Sidekick listens while you hold the talk or dictation hotkey, or while you've turned on always-on listening, so it can understand you."

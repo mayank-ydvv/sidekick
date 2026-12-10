@@ -79,7 +79,7 @@ speech-to-text) runs locally.
 | Always-on listening | triple-tap **⌃** |
 | Stop / cancel | **Esc** |
 
-All shortcuts can be changed in Settings → Shortcuts.
+All shortcuts can be changed in Settings → voice & shortcuts.
 
 ---
 
@@ -161,7 +161,7 @@ SidekickTests/  190+ unit tests
 ## Privacy
 
 - Screenshots exist only in memory, and only while you use a hotkey, ask about your screen, or an agent is working.
-- Audio is transcribed on your Mac, unless you add a Groq key and keep "listen with groq" on (Settings → voice): then
+- Audio is transcribed on your Mac, unless you add a Groq key and keep "listen with groq" on (Settings → voice & shortcuts): then
   voice clips are sent to Groq to be turned into text. Voices are synthesized on your Mac.
 - Chats, memory, notes and settings stay on your Mac. API keys and tokens live in `~/Library/Application Support/Sidekick/secrets.json`, readable only by your user account (not the Keychain, which asked for your password after every update because the app has no Apple developer team).
 - Network calls go only to the AI providers you add keys for (Gemini, Groq, OpenRouter), the MCP servers you add, and
