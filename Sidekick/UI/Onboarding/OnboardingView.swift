@@ -111,6 +111,11 @@ struct OnboardingView: View {
                 env.saveAPIKey(k)
                 keyStatus = .failed("key works, but model \"\(m)\" wasn't found — change it in settings")
                 key = ""
+            } catch let e where GeminiError.couldNotCheck(e) {
+                // Offline, rate-limited or Gemini busy: the key may well be fine, so keep it.
+                env.saveAPIKey(k)
+                keyStatus = .ok("gemini")
+                key = ""
             } catch {
                 keyStatus = .failed(Friendly.message(error))
             }

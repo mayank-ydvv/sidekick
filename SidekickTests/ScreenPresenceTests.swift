@@ -53,3 +53,14 @@ final class ScreenPresenceTests: XCTestCase {
         XCTAssertFalse(PointerVisibility.isTransparent(dot))
     }
 }
+
+final class GeminiKeyCheckTests: XCTestCase {
+    func testOnlyKeyRejectionsRefuseTheKey() {
+        XCTAssertFalse(GeminiError.couldNotCheck(GeminiError.http(400, "API key not valid")))
+        XCTAssertFalse(GeminiError.couldNotCheck(GeminiError.http(403, "forbidden")))
+        XCTAssertTrue(GeminiError.couldNotCheck(GeminiError.http(429, "quota")))
+        XCTAssertTrue(GeminiError.couldNotCheck(GeminiError.http(503, "busy")))
+        XCTAssertTrue(GeminiError.couldNotCheck(URLError(.notConnectedToInternet)))
+        XCTAssertFalse(GeminiError.couldNotCheck(GeminiError.badResponse))
+    }
+}

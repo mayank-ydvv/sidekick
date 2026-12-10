@@ -508,3 +508,13 @@ actor GeminiClient {
         return String(decoding: data.prefix(300), as: UTF8.self)
     }
 }
+
+extension GeminiError {
+    /// A key check that failed for a reason other than the key itself (offline, rate limit, server trouble).
+    /// Gemini answers a bad key with 400 ("API key not valid"), 401 or 403.
+    static func couldNotCheck(_ error: Error) -> Bool {
+        if error is URLError { return true }
+        if case GeminiError.http(let code, _) = error { return ![400, 401, 403].contains(code) }
+        return false
+    }
+}

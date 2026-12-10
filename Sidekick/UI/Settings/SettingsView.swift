@@ -296,8 +296,8 @@ private struct GeminiKeyRow: View {
                 env.saveAPIKey(k)
                 status = ("key saved — the fast model id wasn't found, check advanced", true)
                 newKey = ""
-            } catch let e as URLError {
-                // Offline: keep the key anyway, it gets used once you're back online.
+            } catch let e where GeminiError.couldNotCheck(e) {
+                // Offline, rate-limited or Gemini busy: the key may well be fine, so keep it.
                 env.saveAPIKey(k)
                 status = ("saved — couldn't check it right now (\(Friendly.message(e)))", true)
                 newKey = ""
