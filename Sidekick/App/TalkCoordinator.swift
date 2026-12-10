@@ -197,6 +197,7 @@ final class TalkCoordinator {
     private func ended() {
         tReleased = now
         let samples = audio.stop()
+        tts.micStopped()
         inkStrokes = overlay.endInkCapture()
         lastInkStrokeCount = inkStrokes.count
         let capture = captureTask

@@ -136,6 +136,9 @@ final class NeuralTTS {
     private var replyHindi: Bool?
     private var idleStop: DispatchWorkItem?
     private var unloadWork: DispatchWorkItem?
+    /// Buffers handed to a player and not played back yet, in order (resumed after an output change).
+    private var inFlight: [Int: (buffer: AVAudioPCMBuffer, rate: Double)] = [:]
+    private var nextBufferID = 0
     /// The voice model (~450 MB) is freed after this long without speech, and reloaded when the user starts talking.
     static var unloadAfter: TimeInterval {
         let v = UserDefaults.standard.double(forKey: "voiceUnloadAfter")   // hidden, for testing
@@ -153,11 +156,57 @@ final class NeuralTTS {
     }
 
     private func audioRouteChanged() {
-        Log.app.info("audio output changed; rebuilding the voice player")
-        let wasSpeaking = pending > 0
+        // Sentences scheduled but not heard yet. Taken out first, so the completion handlers that fire when the old
+        // players stop are ignored.
+        let unplayed = inFlight.sorted { $0.key < $1.key }.map(\.value)
+        inFlight = [:]
+        Log.app.info("audio output changed; rebuilding the voice player (\(unplayed.count) sentences to resume)")
         players.values.forEach { $0.stop(); engine.detach($0) }
         players = [:]
-        if wasSpeaking { stop(); onFinished?() }
+        if holdUntil != nil {
+            // AirPods finished switching back while we were holding the first words: speak shortly.
+            holdUntil = Date().addingTimeInterval(0.3)
+            scheduleFlush()
+        }
+        guard !unplayed.isEmpty, pending > 0 else { return }
+        // Headphones switching profile (AirPods after the mic closes) or a device change mid-reply: carry on with
+        // what wasn't heard yet on the new output, instead of cutting the reply off.
+        let gen = generation
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard let self, gen == self.generation else { return }
+            for item in unplayed { self.schedule(item, gen: gen) }
+        }
+    }
+
+    // MARK: Bluetooth headsets
+
+    /// When set, the first words of the next reply wait until then (see `holdFirstAudio`).
+    private var holdUntil: Date?
+    private var held: [(samples: [Float], rate: Double, gen: Int, loadFailed: Bool)] = []
+    private var flushWork: DispatchWorkItem?
+
+    /// The mic of a Bluetooth headset just closed. AirPods then switch from the call profile back to music quality
+    /// about 2 s later, which restarts the audio output; words played across that switch crack or get cut. So the
+    /// first words wait until the switch is over (or until we see it happen).
+    func holdFirstAudio(for seconds: TimeInterval) {
+        holdUntil = Date().addingTimeInterval(seconds)
+        held = []
+    }
+
+    private func scheduleFlush() {
+        flushWork?.cancel()
+        guard let until = holdUntil else { return }
+        let w = DispatchWorkItem { [weak self] in self?.flushHeld() }
+        flushWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, until.timeIntervalSinceNow), execute: w)
+    }
+
+    private func flushHeld() {
+        holdUntil = nil
+        flushWork = nil
+        let items = held
+        held = []
+        for i in items { play(i.samples, rate: i.rate, gen: i.gen, loadFailed: i.loadFailed) }
     }
 
     /// Loads the English model and runs a tiny synthesis so the first real reply starts fast.
@@ -207,6 +256,10 @@ final class NeuralTTS {
         pending = 0
         started = false
         replyHindi = nil
+        inFlight = [:]
+        held = []
+        holdUntil = nil
+        flushWork?.cancel(); flushWork = nil
         players.values.forEach { $0.stop() }
     }
 
@@ -214,6 +267,14 @@ final class NeuralTTS {
 
     private func play(_ samples: [Float], rate: Double, gen: Int, loadFailed: Bool) {
         guard gen == generation else { return }
+        if let until = holdUntil {
+            if until > Date() {
+                held.append((samples, rate, gen, loadFailed))
+                if flushWork == nil { scheduleFlush() }
+                return
+            }
+            holdUntil = nil
+        }
         if loadFailed { modelFailed = true }
         guard !samples.isEmpty, let player = player(for: rate),
               let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1),
@@ -234,14 +295,28 @@ final class NeuralTTS {
                 player.scheduleBuffer(silence, completionHandler: nil)
             }
         }
-        player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.finishedOne(gen) } }
-        }
-        if !player.isPlaying { player.play() }
+        schedule((buffer, rate), gen: gen, on: player)
         if !started {
             started = true
             onFirstAudio?()
         }
+    }
+
+    /// Plays one sentence and counts it done once heard (ignored if it was taken back by an output change).
+    private func schedule(_ item: (buffer: AVAudioPCMBuffer, rate: Double), gen: Int, on given: AVAudioPlayerNode? = nil) {
+        guard let player = given ?? player(for: item.rate), startEngine() else { return finishedOne(gen) }
+        let id = nextBufferID
+        nextBufferID += 1
+        inFlight[id] = item
+        player.scheduleBuffer(item.buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.inFlight.removeValue(forKey: id) != nil else { return }
+                    self.finishedOne(gen)
+                }
+            }
+        }
+        if !player.isPlaying { player.play() }
     }
 
     private var engineStartedAt = Date.distantPast
@@ -274,9 +349,13 @@ final class NeuralTTS {
     }
 
     /// The default output is Bluetooth (AirPods etc. take longest to wake).
-    nonisolated static func outputIsBluetooth() -> Bool {
+    nonisolated static func outputIsBluetooth() -> Bool { isBluetooth(kAudioHardwarePropertyDefaultOutputDevice) }
+    /// The default mic is Bluetooth (using it puts AirPods into the lower-quality call profile).
+    nonisolated static func inputIsBluetooth() -> Bool { isBluetooth(kAudioHardwarePropertyDefaultInputDevice) }
+
+    private nonisolated static func isBluetooth(_ selector: AudioObjectPropertySelector) -> Bool {
         var dev = AudioObjectID(0), size = UInt32(MemoryLayout<AudioObjectID>.size)
-        var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+        var addr = AudioObjectPropertyAddress(mSelector: selector,
                                               mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &dev) == noErr else { return false }
         var transport = UInt32(0); size = UInt32(MemoryLayout<UInt32>.size)
@@ -374,7 +453,7 @@ final class SpeechOutput {
     }
 
     private var natural: Bool { useNatural && NeuralTTS.isInstalled && !neural.failed }
-    var isSpeaking: Bool { system.isSpeaking || neural.isSpeaking }
+    var isSpeaking: Bool { system.isSpeaking || neural.isSpeaking || !heldSentences.isEmpty }
 
     func apply(_ d: SettingsData) {
         useNatural = d.naturalVoice
@@ -394,8 +473,29 @@ final class SpeechOutput {
     }
 
     /// Called when the user starts talking: reloads the voice in the background if it was freed while idle.
+    /// On a Bluetooth headset the output isn't woken now: it would start in the call profile and be torn down
+    /// when the mic closes.
     func warmNatural() {
-        if useNatural, NeuralTTS.isInstalled { neural.prewarm(); neural.wakeAudio() }
+        guard useNatural, NeuralTTS.isInstalled else { return }
+        neural.prewarm()
+        if !Self.bluetoothHeadset() { neural.wakeAudio() }
+    }
+
+    /// AirPods switch back from the call profile ~2 s after the mic closes (measured 1.8–2.1 s); speech waits
+    /// that long so it isn't cut or crackly.
+    static let headsetSwitchTime: TimeInterval = 2.4
+    private var systemHoldUntil: Date?
+    private var heldSentences: [String] = []
+    private var systemFlush: DispatchWorkItem?
+
+    nonisolated static func bluetoothHeadset() -> Bool { NeuralTTS.inputIsBluetooth() && NeuralTTS.outputIsBluetooth() }
+
+    /// The push-to-talk mic just closed.
+    func micStopped() {
+        guard Self.bluetoothHeadset() else { return }
+        neural.holdFirstAudio(for: Self.headsetSwitchTime)
+        systemHoldUntil = Date().addingTimeInterval(Self.headsetSwitchTime)
+        heldSentences = []
     }
 
     func beginReply() {
@@ -404,10 +504,31 @@ final class SpeechOutput {
     }
 
     func enqueue(_ sentence: String) {
-        if natural { neural.enqueue(sentence) } else { system.enqueue(sentence) }
+        if natural { return neural.enqueue(sentence) }
+        if let until = systemHoldUntil, until > Date() {
+            heldSentences.append(sentence)
+            if systemFlush == nil {
+                let w = DispatchWorkItem { [weak self] in
+                    guard let self else { return }
+                    self.systemHoldUntil = nil
+                    self.systemFlush = nil
+                    let s = self.heldSentences
+                    self.heldSentences = []
+                    s.forEach { self.system.enqueue($0) }
+                }
+                systemFlush = w
+                DispatchQueue.main.asyncAfter(deadline: .now() + until.timeIntervalSinceNow, execute: w)
+            }
+            return
+        }
+        systemHoldUntil = nil
+        system.enqueue(sentence)
     }
 
     func stop() {
+        systemFlush?.cancel(); systemFlush = nil
+        systemHoldUntil = nil
+        heldSentences = []
         system.stop()
         neural.stop()
     }
