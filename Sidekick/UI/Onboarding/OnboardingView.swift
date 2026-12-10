@@ -7,7 +7,7 @@ struct OnboardingView: View {
     @State private var keyStatus: KeyStatus = .idle
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
-    enum KeyStatus: Equatable { case idle, checking, ok, failed(String) }
+    enum KeyStatus: Equatable { case idle, checking, ok(String), failed(String) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -29,25 +29,28 @@ struct OnboardingView: View {
             GroupBox {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        SecureField("paste your gemini api key", text: $key)
+                        SecureField("paste an api key (groq, openrouter or gemini)", text: $key)
                             .textFieldStyle(.roundedBorder)
                             .onSubmit(saveKey)
                         Button(keyStatus == .checking ? "checking…" : "save", action: saveKey)
                             .disabled(key.isEmpty || keyStatus == .checking)
                     }
                     switch keyStatus {
-                    case .ok: Label("key saved to your keychain", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    case .ok(let what): Label("\(what) key saved to your keychain", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     case .failed(let m): Label(m, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     default:
                         if env.state.hasAPIKey {
                             Label("a key is already saved", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                         } else {
-                            Link("get a free key at aistudio.google.com", destination: URL(string: "https://aistudio.google.com/apikey")!)
-                                .font(.callout)
+                            HStack(spacing: 14) {
+                                Link("get a free groq key (recommended)", destination: ProviderKind.groq.signupURL)
+                                Link("or a gemini key", destination: URL(string: "https://aistudio.google.com/apikey")!)
+                            }
+                            .font(.callout)
                         }
                     }
                 }.padding(6)
-            } label: { Text("gemini").font(.headline) }
+            } label: { Text("ai key").font(.headline) }
 
             GroupBox {
                 WhisperStatusView(state: env.state.whisper)
@@ -87,10 +90,21 @@ struct OnboardingView: View {
         guard !k.isEmpty else { return }
         keyStatus = .checking
         Task {
+            // Groq / OpenRouter keys are recognised by their prefix and checked with that provider.
+            if let kind = ProviderKind.owner(ofKey: k) {
+                do {
+                    _ = try await env.saveProviderKey(k, for: kind)
+                    keyStatus = .ok(kind.name)
+                    key = ""
+                } catch {
+                    keyStatus = .failed(Friendly.message(error))
+                }
+                return
+            }
             do {
                 try await env.gemini.validate(key: k, model: env.settings.data.fastModel)
                 env.saveAPIKey(k)
-                keyStatus = .ok
+                keyStatus = .ok("gemini")
                 key = ""
             } catch GeminiError.modelNotFound(let m) {
                 // Key works; model id may need changing in settings.
@@ -98,7 +112,7 @@ struct OnboardingView: View {
                 keyStatus = .failed("key works, but model \"\(m)\" wasn't found — change it in settings")
                 key = ""
             } catch {
-                keyStatus = .failed(error.localizedDescription)
+                keyStatus = .failed(Friendly.message(error))
             }
         }
     }

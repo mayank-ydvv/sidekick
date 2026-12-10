@@ -125,7 +125,7 @@ enum Friendly {
             switch u.code {
             case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed: return "looks like you're offline — try again when you're back online"
             case .timedOut: return "that took too long — try again?"
-            case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed: return "i can't reach gemini right now — check your connection"
+            case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed: return "i can't reach the ai service right now — check your connection"
             default: return "network hiccup — try again?"
             }
         }
