@@ -57,6 +57,12 @@ speech-to-text) runs locally.
 - Voice edits: say "scratch that" to remove what you just dictated (or "…, scratch that, …" mid-sentence), or
   "make that shorter" / "make it more formal" / "translate this to Hindi" to rewrite your selection or your last dictation.
 
+### 📝 Meeting notes
+- On a call, hover the notch and press **take notes** (or say "take notes on this call"). Sidekick records your mic and
+  the call's sound, transcribes every 30 s, and when you stop writes notes (summary, decisions, action items with
+  owners, open questions) into the notch's notes tab with the full transcript. It only starts when you ask; tell the
+  other people you're taking notes.
+
 ### 🧠 Memory
 - A plain-markdown profile you can read and edit, organised into **About me, Work & projects, Preferences, People,
   Interests & habits**, plus short-term context that expires after a week. It only stores what *you* said — never
@@ -172,6 +178,8 @@ SidekickTests/  190+ unit tests
   voice clips are sent to Groq to be turned into text. Voices are synthesized on your Mac.
 - Chats, memory, notes and settings stay on your Mac. API keys and tokens live in `~/Library/Application Support/Sidekick/secrets.json`, readable only by your user account (not the Keychain, which asked for your password after every update because the app has no Apple developer team).
 - Answers from Apple's on-device model never leave your Mac.
+- Meeting notes keep no audio: only the transcript and the notes, saved on your Mac. Call audio is transcribed on your Mac
+  (or by Groq if "listen with groq" is on), and the call's sound is captured with the screen recording permission.
 - Network calls go only to the AI providers you add keys for (Gemini, Groq, OpenRouter), the MCP servers you add, and
   web pages an agent opens for you.
 

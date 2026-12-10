@@ -17,7 +17,7 @@ extension IslandHub {
     var closedLayout: IslandLayout? {
         if let a = alert {
             switch a.kind {
-            case .bluetooth, .focus, .timerDone, .meetingNow, .shelf, .hint: return .strip(44)
+            case .bluetooth, .focus, .timerDone, .meetingNow, .shelf, .hint, .notesSaved: return .strip(44)
             default: return .sides
             }
         }
@@ -82,6 +82,7 @@ struct IslandClosedView: View {
             case .call: Image(systemName: "phone.fill").foregroundStyle(IslandColor.green).font(.system(size: 13, weight: .semibold))
             case .meeting: Image(systemName: "calendar").foregroundStyle(IslandColor.red).font(.system(size: 14, weight: .semibold))
             case .recording: PulsingDot(color: IslandColor.red)
+            case .notes: PulsingDot(color: IslandColor.red)
             }
         }
     }
@@ -111,6 +112,10 @@ struct IslandClosedView: View {
                 }.font(.ui(.small, weight: .semibold).monospacedDigit())
             case .recording:
                 Text("rec").font(.ui(.caption, weight: .bold)).foregroundStyle(IslandColor.red)
+            case .notes(let since):
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    Text(TimerStore.clock(ctx.date.timeIntervalSince(since))).foregroundStyle(IslandColor.red)
+                }.font(.ui(.body, weight: .semibold).monospacedDigit())
             }
         }
     }
@@ -192,6 +197,14 @@ struct IslandClosedView: View {
                 BuddyAvatarView(preset: "cloud:6", size: 22)
                 Text(text).font(.ui(.body, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
                 Spacer(minLength: 6)
+            case .notesSaved(let title):
+                Image(systemName: "note.text").foregroundStyle(IslandColor.purple).font(.system(size: 16, weight: .semibold))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("meeting notes saved").font(.ui(.body, weight: .semibold))
+                    Text(title).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                Button("open") { hub.dismissAlert(); hub.onOpenNotes?() }.buttonStyle(IslandPillButton(color: IslandColor.purple))
             default: EmptyView()
             }
         }
@@ -238,7 +251,16 @@ struct IslandCardsView: View {
         case .stopwatch: StopwatchCard(store: hub.timers)
         case .call(let app, let since):
             InfoCard(symbol: "phone.fill", color: IslandColor.green, title: "\(app) call",
-                     subtitle: { d in TimerStore.clock(d.timeIntervalSince(since)) })
+                     subtitle: { d in TimerStore.clock(d.timeIntervalSince(since)) }) {
+                if hub.notesSince == nil {
+                    Button("take notes") { hub.onNotes?(true) }.buttonStyle(IslandPillButton(color: IslandColor.purple))
+                }
+            }
+        case .notes(let since):
+            InfoCard(symbol: "note.text", color: IslandColor.red, title: "taking notes",
+                     subtitle: { d in TimerStore.clock(d.timeIntervalSince(since)) + " · notes when you stop" }) {
+                Button("stop") { hub.onNotes?(false) }.buttonStyle(IslandPillButton(color: IslandColor.red))
+            }
         case .meeting(let title, let start, let url):
             InfoCard(symbol: "calendar", color: IslandColor.red, title: title,
                      subtitle: { d in "starts in \(max(1, Int(ceil(start.timeIntervalSince(d) / 60)))) min" }) {

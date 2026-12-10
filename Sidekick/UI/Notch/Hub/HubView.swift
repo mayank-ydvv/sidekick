@@ -142,7 +142,7 @@ private struct HomeTab: View {
     /// A call or screen recording takes the middle card while it lasts.
     private var liveItem: IslandLive? {
         ui.island?.live.first { item in
-            switch item { case .call, .recording: true; default: false }
+            switch item { case .call, .recording, .notes: true; default: false }
         }
     }
 }
@@ -380,6 +380,17 @@ private struct LiveCard: View {
                     Text(TimerStore.clock(ctx.date.timeIntervalSince(since))).font(.system(size: 26, weight: .bold, design: .rounded))
                         .monospacedDigit().foregroundStyle(IslandColor.green)
                 }
+                if hub.notesSince == nil {
+                    Button("take notes") { hub.onNotes?(true) }.buttonStyle(IslandPillButton(color: IslandColor.purple))
+                }
+            case .notes(let since):
+                Image(systemName: "note.text").font(.system(size: 22)).foregroundStyle(IslandColor.red)
+                Text("taking notes").font(.ui(.title, weight: .semibold))
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    Text(TimerStore.clock(ctx.date.timeIntervalSince(since))).font(.system(size: 26, weight: .bold, design: .rounded))
+                        .monospacedDigit().foregroundStyle(IslandColor.red)
+                }
+                Button("stop & write notes") { hub.onNotes?(false) }.buttonStyle(IslandPillButton(color: IslandColor.red))
             case .recording:
                 Image(systemName: "record.circle").font(.system(size: 22)).foregroundStyle(IslandColor.red)
                 Text("screen recording").font(.ui(.title, weight: .semibold))

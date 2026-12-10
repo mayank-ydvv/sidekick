@@ -128,6 +128,11 @@ final class AudioCapture: @unchecked Sendable {
         return lock.withLock { $0.snapshot() }
     }
 
+    /// Everything recorded since the last drain, keeping capture running (meeting notes).
+    func drain() -> [Float] {
+        lock.withLock { b in defer { b.reset() }; return b.snapshot() }
+    }
+
     /// Current buffer contents without stopping (always-on mode).
     func peek() -> [Float] {
         lock.withLock { $0.snapshot() }

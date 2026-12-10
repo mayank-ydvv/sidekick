@@ -740,7 +740,7 @@ final class TalkCoordinator {
             break   // already on the smart model
         case .type(let text):
             onType?(text)
-        case .timer, .stopwatch, .media:
+        case .timer, .stopwatch, .media, .notes:
             onIsland?(tag)
         case .replace(let text):
             let onReplace = onReplace

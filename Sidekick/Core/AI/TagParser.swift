@@ -18,6 +18,8 @@ enum OverlayTag: Equatable, Sendable {
     case timer(seconds: Double?, label: String?, action: String?)
     case stopwatch(action: String)
     case media(action: String)
+    /// Meeting notes: "start" or "stop".
+    case notes(action: String)
     case setting(key: String, value: String)
 }
 
@@ -137,6 +139,8 @@ struct TagParser {
         case "MEDIA":
             guard let a = attrs["action"] else { return nil }
             return .media(action: a)
+        case "NOTES":
+            return .notes(action: (attrs["action"] ?? "start").lowercased())
         case "SETTING":
             guard let k = attrs["key"], let v = attrs["value"] else { return nil }
             return .setting(key: k, value: v)

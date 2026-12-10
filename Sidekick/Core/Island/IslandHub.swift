@@ -10,9 +10,12 @@ enum IslandLive: Equatable, Identifiable {
     case meeting(title: String, start: Date, joinURL: URL?)
     case recording
     case media
+    /// Sidekick is taking meeting notes (always shown: it's recording).
+    case notes(since: Date)
 
     var id: String {
         switch self {
+        case .notes: "notes"
         case .call: "call"
         case .timer: "timer"
         case .stopwatch: "stopwatch"
@@ -38,6 +41,8 @@ struct IslandAlert: Equatable, Identifiable {
         case shelf(count: Int)
         /// A friendly tip from sidekick (e.g. how to talk to it, for the first few launches).
         case hint(text: String)
+        /// Meeting notes were saved (offers to open them).
+        case notesSaved(title: String)
     }
     let id = UUID()
     var kind: Kind
@@ -58,6 +63,12 @@ final class IslandHub {
     private(set) var call: (app: String, since: Date)?
     private(set) var meeting: (title: String, start: Date, joinURL: URL?)?
     private(set) var recording = false
+    /// When Sidekick started taking meeting notes (nil = not taking notes).
+    private(set) var notesSince: Date?
+    /// Start (true) or stop (false) meeting notes — set by the app.
+    var onNotes: ((Bool) -> Void)?
+    /// Opens the notes tab.
+    var onOpenNotes: (() -> Void)?
     /// A drag with files is hovering the notch (shows the shelf drop zone).
     var dragActive = false
 
@@ -105,6 +116,10 @@ final class IslandHub {
         if m?.title != meeting?.title || m?.start != meeting?.start { withAnimation(Motion.smooth) { meeting = m } }
     }
 
+    func setNotes(since: Date?) {
+        if since != notesSince { withAnimation(Motion.smooth) { notesSince = since } }
+    }
+
     func setRecording(_ on: Bool) {
         guard settings?.data.islandSystem ?? true else { recording = false; return }
         if on != recording { withAnimation(Motion.smooth) { recording = on } }
@@ -117,7 +132,7 @@ final class IslandHub {
         case .charging, .lowBattery, .focus, .privacy: return d.islandSystem
         case .timerDone, .meetingNow: return d.islandTimers
         case .shelf: return d.islandShelf
-        case .hint: return true
+        case .hint, .notesSaved: return true
         }
     }
 
@@ -126,6 +141,7 @@ final class IslandHub {
     /// Ongoing activities, most important first (hover cards show all of them).
     var live: [IslandLive] {
         var out: [IslandLive] = []
+        if let n = notesSince { out.append(.notes(since: n)) }
         if let c = call { out.append(.call(app: c.app, since: c.since)) }
         if let t = timers.timer { out.append(.timer(t)) }
         if let s = timers.stopwatch { out.append(.stopwatch(start: s.start, accumulated: s.accumulated, running: s.running)) }

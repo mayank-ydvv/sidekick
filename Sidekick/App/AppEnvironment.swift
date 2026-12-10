@@ -41,6 +41,7 @@ final class AppEnvironment {
     private let chatTTS = SystemTTS()
     private(set) var coordinator: TalkCoordinator!
     private(set) var dictation: DictationController!
+    private(set) var meetingNotes: MeetingNotes!
 
     init() {
         // Keys saved by older versions move out of the macOS Keychain once (never while unit tests run).
@@ -72,6 +73,21 @@ final class AppEnvironment {
         coordinator.onType = { [weak self] text in self?.dictation.type(text) }
         coordinator.onReplace = { [weak self] text, app in await self?.dictation.replace(text, expectedApp: app) ?? false }
         coordinator.onIsland = { [weak self] tag in self?.handleIsland(tag) }
+        meetingNotes = MeetingNotes(settings: settings, stt: stt, gemini: gemini, usage: usage, notes: hub.notes,
+                                    island: island, vocabulary: { [dictionary] in dictionary.promptWords })
+        island.onNotes = { [weak self] on in
+            guard let self else { return }
+            if on { Task { await self.meetingNotes.start(callApp: self.island.call?.app) } } else { self.meetingNotes.stop() }
+        }
+        island.onOpenNotes = { [weak self] in
+            guard let notch = self?.notch else { return }
+            notch.select(.notes)
+            notch.ui.pinned = true
+            notch.open(.peek)
+        }
+        meetingNotes.onSaved = { [weak self] title in
+            self?.island.show(.init(kind: .notesSaved(title: title), duration: 12))
+        }
         coordinator.onSTTNotReady = { [weak self] in self?.ensureWhisper() }
         coordinator.agentWaiting = { [weak self] in
             guard let self else { return false }
@@ -554,6 +570,9 @@ final class AppEnvironment {
             case "reset", "clear": island.timers.stopwatchReset()
             default: island.timers.stopwatchStart()
             }
+        case .notes(let action):
+            if ["stop", "end", "finish"].contains(action) { meetingNotes.stop() }
+            else { Task { await meetingNotes.start(callApp: island.call?.app) } }
         case .media(let action):
             switch action.lowercased() {
             case "next", "skip": island.nowPlaying.send(.next)

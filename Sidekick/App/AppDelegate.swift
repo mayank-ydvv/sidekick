@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -87,6 +88,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if LaunchFlags.bool("langProbe") {
             Task { await LangProbe.run(env: env) }
+            return
+        }
+        if let dir = LaunchFlags.string("meetingProbe") {
+            // me.wav / them.wav (16 kHz mono): the call's sound first, then you — as two people taking turns.
+            Task {
+                func load(_ name: String) -> [Float] {
+                    guard let f = try? AVAudioFile(forReading: URL(fileURLWithPath: dir).appendingPathComponent(name)),
+                          let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length)),
+                          (try? f.read(into: b)) != nil, let ch = b.floatChannelData?[0] else { return [] }
+                    return Array(UnsafeBufferPointer(start: ch, count: Int(b.frameLength)))
+                }
+                let them = load("them.wav"), me = load("me.wav")
+                let gap = [Float](repeating: 0, count: Int(AudioCapture.sampleRate * 1.5))
+                let system = them + gap + [Float](repeating: 0, count: me.count)
+                let mic = [Float](repeating: 0, count: them.count) + gap + me
+                print("MEETING system audio samples in 2 s: \(await env.meetingNotes.probeSystemAudio())")
+                env.ensureWhisper()
+                while !(await env.stt.isReady) { try? await Task.sleep(nanoseconds: 300_000_000) }
+                if let r = await env.meetingNotes.probe(mic: mic, system: system) {
+                    print("MEETING title: \(r.title)\nMEETING body:\n\(r.body)")
+                } else { print("MEETING no notes") }
+                fflush(stdout); exit(0)
+            }
             return
         }
         if let folder = LaunchFlags.string("snapshotUI") {
