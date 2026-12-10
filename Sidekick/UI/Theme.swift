@@ -3,9 +3,9 @@ import SwiftUI
 /// Sidekick's one look: every screen takes its text sizes, colours and corners from here.
 /// Text is lowercase everywhere (the app's voice); names of other apps, people and files keep their own spelling.
 enum Theme {
-    /// The five text sizes. Nothing smaller than `caption` (11 pt), so small print stays readable on black.
+    /// The text sizes (`reading` is for chat messages). Nothing smaller than `caption` (11 pt), so small print stays readable on black.
     enum TextSize: CGFloat {
-        case caption = 11, small = 12, body = 13, title = 15, large = 22
+        case caption = 11, small = 12, body = 13, reading = 14, title = 15, large = 22
     }
 
     /// Corner radii, outermost first: hub cards, things inside a card, small chips and fields.
@@ -47,14 +47,11 @@ enum IslandColor {
 enum Palette {
     static let panel = Color(red: 0.09, green: 0.09, blue: 0.09)
     static let sidebar = Color(red: 0.11, green: 0.11, blue: 0.11)
-    static let field = Color.white.opacity(0.08)
-    static let userBubbleTop = Color(red: 0.76, green: 0.85, blue: 1.0)
-    static let userBubbleBottom = Color(red: 0.62, green: 0.76, blue: 1.0)
-    static let userText = Color(red: 0.07, green: 0.11, blue: 0.2)
-    static let replyBubble = Color(red: 0.17, green: 0.17, blue: 0.18)
-    static let selected = LinearGradient(colors: [Color(red: 0.74, green: 0.84, blue: 1.0), Color(red: 0.6, green: 0.75, blue: 1.0)],
-                                         startPoint: .top, endPoint: .bottom)
-    static let talkPill = LinearGradient(colors: [Color(red: 0.72, green: 0.83, blue: 1.0), Color(red: 0.45, green: 0.62, blue: 0.98)],
-                                         startPoint: .top, endPoint: .bottom)
+    static let field = Color.white.opacity(0.07)
+    /// Your messages: a soft grey bubble. Replies have no bubble.
+    static let userBubble = Color(white: 0.2)
+    static let userText = Color.white
+    static let replyBubble = Color(white: 0.16)
+    static let selected = Color.white.opacity(0.09)
     static let unread = Color(red: 0.2, green: 0.5, blue: 1.0)
 }

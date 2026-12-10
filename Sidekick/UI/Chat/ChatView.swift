@@ -125,20 +125,20 @@ struct ConversationRow<Avatar: View>: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Circle().fill(unread ? Palette.unread : .clear).frame(width: 7, height: 7)
+            Circle().fill(unread ? Palette.unread : .clear).frame(width: 6, height: 6)
             avatar()
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(name).font(.system(size: compact ? 13 : 14, weight: .semibold)).lineLimit(1)
+                    Text(name).font(.ui(.body, weight: .semibold)).lineLimit(1)
                     if badge > 0 {
                         Text("\(badge)").font(.ui(.caption, weight: .bold)).padding(.horizontal, 6).padding(.vertical, 1)
-                            .background(Capsule().fill(selected ? Color.black.opacity(0.12) : Color.white.opacity(0.12)))
+                            .background(Capsule().fill(Color.white.opacity(0.12)))
                     }
                     Spacer(minLength: 4)
-                    Text(time).font(.ui(.small)).foregroundStyle(selected ? Palette.userText.opacity(0.7) : .secondary).lineLimit(1)
+                    Text(time).font(.ui(.caption)).foregroundStyle(.tertiary).lineLimit(1)
                 }
-                Text(preview.isEmpty ? " " : preview).font(.system(size: compact ? 12 : 12.5))
-                    .foregroundStyle(selected ? Palette.userText.opacity(0.75) : .secondary).lineLimit(1)
+                Text(preview.isEmpty ? " " : preview).font(.ui(.small))
+                    .foregroundStyle(.secondary).lineLimit(1)
             }
             if let thumbnail {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: thumbnail.path)).resizable().scaledToFit()
@@ -148,8 +148,8 @@ struct ConversationRow<Avatar: View>: View {
                     .help(thumbnail.lastPathComponent)
             }
         }
-        .foregroundStyle(selected ? Palette.userText : .primary)
-        .padding(.vertical, compact ? 5 : 7).padding(.trailing, 8)
+        .foregroundStyle(.primary)
+        .padding(.vertical, compact ? 6 : 7).padding(.trailing, 10)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -170,39 +170,34 @@ private struct Sidebar: View {
     var body: some View {
         @Bindable var store = ctx.store
         VStack(alignment: .leading, spacing: 10) {
-            Text(ctx.settings.data.pushToTalk.symbols)
-                .font(.system(size: 20, weight: .bold, design: .rounded))
-                .padding(.leading, 14).padding(.top, 6)
-                .accessibilityLabel("sidekick")
-            HStack(spacing: 8) {
-                Button { ctx.ui.sidebarVisible = false } label: { Image(systemName: "sidebar.left") }
-                    .buttonStyle(.borderless).accessibilityLabel("hide sidebar")
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.system(size: 12))
-                    TextField("search", text: $store.searchText).textFieldStyle(.plain).font(.ui(.body)).focused(searchFocused)
-                }
-                .padding(.horizontal, 10).padding(.vertical, 7)
-                .background(RoundedRectangle(cornerRadius: 9).fill(Palette.field))
-                Button { ctx.ui.viewingNote = nil; ctx.store.newChat() } label: { Image(systemName: "plus").font(.system(size: 14, weight: .semibold)) }
-                    .buttonStyle(.borderless)
-                    .frame(width: 30, height: 30)
-                    .background(RoundedRectangle(cornerRadius: 9).fill(Palette.field))
-                    .accessibilityLabel("new chat")
+            HStack(spacing: 4) {
+                Text("chats").font(.ui(.title, weight: .semibold))
+                Spacer()
+                ChatIconButton(symbol: "sidebar.left", label: "hide sidebar") { ctx.ui.sidebarVisible = false }
+                ChatIconButton(symbol: "square.and.pencil", label: "new chat") { ctx.ui.viewingNote = nil; ctx.store.newChat() }
             }
+            .padding(.leading, 18).padding(.trailing, 10)
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.system(size: 12))
+                TextField("search chats", text: $store.searchText).textFieldStyle(.plain).font(.ui(.body)).focused(searchFocused)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 7)
+            .background(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous).fill(Palette.field))
             .padding(.horizontal, 12)
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
-                    if ctx.store.searchText.isEmpty {
-                        ForEach(ctx.buddies.buddies.filter { !$0.archived || ctx.store.showArchived }) { b in buddyRow(b) }
+                    let buddies = ctx.buddies.buddies.filter { !$0.archived || ctx.store.showArchived }
+                    if ctx.store.searchText.isEmpty, !buddies.isEmpty {
+                        sectionTitle("buddies")
+                        ForEach(buddies) { b in buddyRow(b) }
                     }
                     ForEach(ctx.store.grouped, id: \.0) { section, items in
-                        Text(section.rawValue).font(.ui(.caption, weight: .semibold)).foregroundStyle(.secondary)
-                            .padding(.top, 8).padding(.leading, 26)
+                        sectionTitle(section.rawValue.lowercased())
                         ForEach(items) { c in row(c) }
                     }
                     if !ctx.wiki.topics.isEmpty {
-                        Text("notes").font(.ui(.caption, weight: .semibold)).foregroundStyle(.secondary).padding(.top, 8).padding(.leading, 26)
+                        sectionTitle("notes")
                         ForEach(ctx.wiki.topics.filter { ctx.store.searchText.isEmpty || $0.localizedCaseInsensitiveContains(ctx.store.searchText) }, id: \.self) { t in
                             Label(t, systemImage: "doc.text").font(.ui(.small)).lineLimit(1)
                                 .padding(.horizontal, 10).padding(.vertical, 6).padding(.leading, 16)
@@ -218,19 +213,20 @@ private struct Sidebar: View {
             }
             .scrollIndicators(.never)
 
-            Toggle("show archived", isOn: $store.showArchived).toggleStyle(.checkbox).font(.ui(.caption)).foregroundStyle(.secondary)
-                .padding(.horizontal, 16)
             Divider().opacity(0.3)
             HStack(spacing: 10) {
                 let name = ctx.memory.userName ?? "you"
-                Text(String(name.prefix(1)).lowercased()).font(.ui(.title, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 32, height: 32).background(Circle().fill(Color(red: 0.5, green: 0.34, blue: 0.76)))
-                Text(name.lowercased()).font(.ui(.body, weight: .semibold)).lineLimit(1)
+                Text(String(name.prefix(1)).lowercased()).font(.ui(.body, weight: .semibold)).foregroundStyle(.white)
+                    .frame(width: 26, height: 26).background(Circle().fill(Color(red: 0.5, green: 0.34, blue: 0.76)))
+                Text(name.lowercased()).font(.ui(.body, weight: .medium)).lineLimit(1)
                 Spacer()
-                Button { ctx.openSettings() } label: { Image(systemName: "gearshape.fill") }
-                    .buttonStyle(.borderless).accessibilityLabel("settings")
+                Button(store.showArchived ? "hide archived" : "show archived") {
+                    withAnimation(Motion.snappy) { store.showArchived.toggle() }
+                }
+                .buttonStyle(.plain).font(.ui(.caption)).foregroundStyle(.secondary)
+                ChatIconButton(symbol: "gearshape", label: "settings") { ctx.openSettings() }
             }
-            .padding(.horizontal, 16).padding(.bottom, 12)
+            .padding(.leading, 16).padding(.trailing, 10).padding(.bottom, 10)
         }
         .padding(.top, 8)
         .alert("rename chat", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
@@ -244,13 +240,18 @@ private struct Sidebar: View {
         .onChange(of: renaming != nil || confirmDelete != nil) { _, open in ctx.ui.menuOpen = open }
     }
 
+    private func sectionTitle(_ t: String) -> some View {
+        Text(t).font(.ui(.caption, weight: .semibold)).foregroundStyle(.tertiary)
+            .padding(.top, 10).padding(.bottom, 2).padding(.leading, 12)
+    }
+
     private func selectionBackground(_ selected: Bool, hovered: Bool) -> some View {
         ZStack {
             if selected {
-                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.selected)
+                RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous).fill(Palette.selected)
                     .matchedGeometryEffect(id: "selection", in: selection)
             } else if hovered {
-                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.05))
+                RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous).fill(Color.white.opacity(0.04))
             }
         }
     }
@@ -261,7 +262,7 @@ private struct Sidebar: View {
         return ConversationRow(name: b.name, time: conv.map { ChatStore.shortTime($0.updatedAt) } ?? "",
                                preview: conv.map(ctx.store.preview).flatMap { $0.isEmpty ? nil : $0 } ?? b.rolePrompt,
                                unread: conv?.unread == true, selected: isSelected, compact: true) {
-            BuddyAvatarView(preset: b.avatar, size: 38)
+            BuddyAvatarView(preset: b.avatar, size: 30)
         }
         .background(selectionBackground(isSelected, hovered: hovered == conv?.id && conv != nil))
         .onHover { h in withAnimation(.easeOut(duration: 0.1)) { hovered = h ? conv?.id : nil } }
@@ -276,7 +277,7 @@ private struct Sidebar: View {
         let isSelected = c.id == ctx.store.selectedId
         return ConversationRow(name: c.title, time: ChatStore.shortTime(c.updatedAt), preview: ctx.store.preview(c),
                                unread: c.unread, selected: isSelected, compact: true) {
-            ConversationAvatar(ctx: ctx, conversation: c, size: 38)
+            ConversationAvatar(ctx: ctx, conversation: c, size: 30)
         }
         .opacity(c.archived ? 0.6 : 1)
         .background(selectionBackground(isSelected, hovered: hovered == c.id))
@@ -301,51 +302,64 @@ private struct Header: View {
 
     var body: some View {
         @Bindable var s = ctx.settings
-        ZStack {
-            HStack(spacing: 12) {
-                if !ctx.ui.sidebarVisible {
-                    Button { ctx.ui.sidebarVisible = true } label: { Image(systemName: "sidebar.left") }
-                        .buttonStyle(.borderless).accessibilityLabel("show sidebar")
-                }
-                Spacer()
-                Menu {
-                    Picker("model", selection: $s.data.modelTier) {
-                        Text("auto").tag(ModelTier.auto)
-                        Text("fast").tag(ModelTier.fast)
-                        Text("smart").tag(ModelTier.smart)
-                    }
-                } label: { Image(systemName: "bolt.horizontal.circle") }
-                    .menuStyle(.borderlessButton).fixedSize().help("model: \(s.data.modelTier.rawValue)")
-                if !poppedOut {
-                    Button { ctx.ui.pinned.toggle() } label: { Image(systemName: ctx.ui.pinned ? "pin.fill" : "pin") }
-                        .buttonStyle(.borderless).accessibilityLabel(ctx.ui.pinned ? "unpin" : "pin")
-                    Button { ctx.controller?.popOut() } label: { Image(systemName: "rectangle.on.rectangle") }
-                        .buttonStyle(.borderless).accessibilityLabel("pop out")
-                    Button { ctx.controller?.close() } label: { Image(systemName: "xmark") }
-                        .buttonStyle(.borderless).accessibilityLabel("close")
-                } else {
-                    Button { ctx.controller?.tuckBack() } label: { Image(systemName: "arrow.down.right.and.arrow.up.left") }
-                        .buttonStyle(.borderless).accessibilityLabel("tuck back into the notch")
-                }
+        HStack(spacing: 6) {
+            if !ctx.ui.sidebarVisible {
+                ChatIconButton(symbol: "sidebar.left", label: "show sidebar") { ctx.ui.sidebarVisible = true }
             }
-            // Centered avatar + name pill.
-            VStack(spacing: 4) {
-                ConversationAvatar(ctx: ctx, conversation: ctx.store.selected, size: 34)
-                if editingTitle, let c = ctx.store.selected {
-                    TextField("title", text: $title, onCommit: { ctx.store.rename(c, to: title); editingTitle = false })
-                        .textFieldStyle(.plain).font(.ui(.body, weight: .semibold)).multilineTextAlignment(.center).frame(width: 200)
-                } else {
-                    HStack(spacing: 3) {
-                        Text(ctx.store.selected?.title ?? "sidekick").font(.ui(.body, weight: .semibold)).lineLimit(1)
-                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 10).padding(.vertical, 4)
-                    .background(Capsule().fill(Color.white.opacity(0.1)))
+            if editingTitle, let c = ctx.store.selected {
+                TextField("title", text: $title, onCommit: { ctx.store.rename(c, to: title); editingTitle = false })
+                    .textFieldStyle(.plain).font(.ui(.title, weight: .semibold)).frame(maxWidth: 320)
+            } else {
+                Text(ctx.store.selected?.title.lowercased() ?? "new chat").font(.ui(.title, weight: .semibold)).lineLimit(1)
+                    .help(ctx.store.selected == nil ? "" : "double-click to rename")
                     .onTapGesture(count: 2) { title = ctx.store.selected?.title ?? ""; editingTitle = ctx.store.selected != nil }
+            }
+            Spacer(minLength: 12)
+            Menu {
+                Picker("model", selection: $s.data.modelTier) {
+                    Text("auto — picks for you").tag(ModelTier.auto)
+                    Text("fast").tag(ModelTier.fast)
+                    Text("smart").tag(ModelTier.smart)
                 }
+                .pickerStyle(.inline)
+            } label: {
+                Text(s.data.modelTier.rawValue).font(.ui(.small, weight: .medium))
+            }
+            .menuStyle(.borderlessButton).fixedSize()
+            .padding(.horizontal, 10).frame(height: 26)
+            .background(Capsule().fill(Palette.field))
+            .help("which model answers")
+            if !poppedOut {
+                ChatIconButton(symbol: ctx.ui.pinned ? "pin.fill" : "pin", label: ctx.ui.pinned ? "unpin" : "keep open") { ctx.ui.pinned.toggle() }
+                ChatIconButton(symbol: "macwindow", label: "pop out into a window") { ctx.controller?.popOut() }
+                ChatIconButton(symbol: "xmark", label: "close") { ctx.controller?.close() }
+            } else {
+                ChatIconButton(symbol: "arrow.down.right.and.arrow.up.left", label: "tuck back into the notch") { ctx.controller?.tuckBack() }
             }
         }
-        .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 6)
+        .padding(.leading, 22).padding(.trailing, 12).padding(.top, 10).padding(.bottom, 8)
+    }
+}
+
+/// The chat's small icon buttons: same size, same grey, a soft circle on hover.
+struct ChatIconButton: View {
+    let symbol: String
+    let label: String
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 13, weight: .medium))
+                .foregroundStyle(hover ? .primary : .secondary)
+                .frame(width: 28, height: 28)
+                .background(Circle().fill(Color.white.opacity(hover ? 0.08 : 0)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help(label)
+        .accessibilityLabel(label)
     }
 }
 
@@ -389,7 +403,9 @@ private struct MessageList: View {
                                 Color.clear.preference(key: BottomKey.self, value: g.frame(in: .named("chat")).maxY)
                             })
                     }
-                    .padding(.horizontal, 26).padding(.vertical, 12)
+                    .frame(maxWidth: 680)
+                    .padding(.horizontal, 28).padding(.vertical, 12)
+                    .frame(maxWidth: .infinity)
                     .animation(Motion.fade, value: ctx.store.messages.count)
                 }
                 .coordinateSpace(name: "chat")
@@ -411,7 +427,7 @@ private struct MessageList: View {
                     DispatchQueue.main.async { proxy.scrollTo("bottom", anchor: .bottom) }
                 }
 
-                if !atBottom {
+                if !atBottom, !ctx.store.messages.isEmpty {
                     Button {
                         withAnimation(Motion.smooth) { proxy.scrollTo("bottom", anchor: .bottom) }
                         pulse = true
@@ -419,7 +435,7 @@ private struct MessageList: View {
                     } label: {
                         Label("jump to latest", systemImage: "arrow.down").font(.ui(.caption, weight: .medium))
                             .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(Capsule().fill(Color.white.opacity(0.14)))
+                            .background(Capsule().fill(Color(white: 0.2)))
                             .overlay(Capsule().strokeBorder(Color.white.opacity(pulse ? 0.6 : 0.15), lineWidth: pulse ? 2 : 1).scaleEffect(pulse ? 1.15 : 1))
                     }
                     .buttonStyle(.plain)
@@ -436,22 +452,32 @@ private struct MessageList: View {
 private struct EmptyState: View {
     let ctx: ChatContext
     var body: some View {
-        let app = NSWorkspace.shared.frontmostApplication
-        VStack(alignment: .leading, spacing: 14) {
-            Text("hey \(ctx.memory.userName ?? "there"), what are we doing today?")
-                .font(.system(size: 20, weight: .semibold))
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+        // Only real apps (not background helpers) get app-specific suggestions.
+        let app = NSWorkspace.shared.frontmostApplication.flatMap { $0.activationPolicy == .regular ? $0 : nil }
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("hey \(ctx.memory.userName?.lowercased() ?? "there") 👋").font(.ui(.large, weight: .semibold))
+                Text("ask anything, or hold \(ctx.settings.data.pushToTalk.symbols) and just talk.")
+                    .font(.ui(.body)).foregroundStyle(.secondary)
+            }
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 ForEach(Suggestions.forApp(app?.bundleIdentifier, name: app?.localizedName), id: \.self) { s in
                     Button { ctx.store.send(s, includeScreen: s.contains("screen") || s.contains("this")) } label: {
-                        Text(s).font(.ui(.small)).frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
-                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.replyBubble))
+                        HStack(spacing: 8) {
+                            Text(s).font(.ui(.body)).multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                            Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous).fill(Color.white.opacity(0.04)))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous).strokeBorder(Color.white.opacity(0.09)))
                     }
                     .buttonStyle(PressableStyle(plain: true))
                 }
             }
         }
-        .padding(.top, 24)
+        .padding(.top, 60)
     }
 }
 
@@ -459,10 +485,10 @@ private struct EmptyState: View {
 private struct ReplyBubble<Content: View>: View {
     @ViewBuilder let content: () -> Content
     var body: some View {
+        // Replies read like a page (no bubble); your own messages get the bubble.
         content()
-            .padding(.horizontal, 15).padding(.vertical, 11)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Palette.replyBubble))
-            .frame(maxWidth: 560, alignment: .leading)
+            .padding(.vertical, 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -532,19 +558,11 @@ private struct MessageRow: View {
                     }
                 } else {
                     Text(message.text)
-                        .font(.ui(.title))
+                        .font(.ui(.reading))
                         .foregroundStyle(Palette.userText)
                         .textSelection(.enabled)
                         .padding(.horizontal, 14).padding(.vertical, 9)
-                        .background(
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(LinearGradient(colors: [Palette.userBubbleTop, Palette.userBubbleBottom], startPoint: .top, endPoint: .bottom))
-                        )
-                        .overlay(alignment: .bottomTrailing) {
-                            // Little tail.
-                            Image(systemName: "arrowtriangle.down.fill").font(.system(size: 9))
-                                .foregroundStyle(Palette.userBubbleBottom).rotationEffect(.degrees(-35)).offset(x: 2, y: 5)
-                        }
+                        .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Palette.userBubble))
                         .frame(maxWidth: 480, alignment: .trailing)
                 }
             } else {
@@ -619,13 +637,16 @@ struct InputBar: View {
                     }
                 }
             }
-            if compact || typing || !ctx.store.draft.isEmpty || !attachments.isEmpty || ctx.store.isStreaming {
-                textInput
-            } else {
-                talkFirst
+            textInput
+            if !compact {
+                Text("⏎ to send · ⇧⏎ new line · or hold \(ctx.settings.data.pushToTalk.symbols) anywhere to talk")
+                    .font(.ui(.caption)).foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity)
             }
         }
-        .padding(.horizontal, compact ? 12 : 22).padding(.bottom, compact ? 10 : 14).padding(.top, 4)
+        .frame(maxWidth: compact ? .infinity : 680)
+        .padding(.horizontal, compact ? 12 : 28).padding(.bottom, compact ? 10 : 12).padding(.top, 4)
+        .frame(maxWidth: .infinity)
         .onDrop(of: [.fileURL, .image], isTargeted: nil) { providers in
             for p in providers {
                 _ = p.loadObject(ofClass: URL.self) { url, _ in
@@ -657,57 +678,15 @@ struct InputBar: View {
         .onAppear { if ctx.ui.wantsTyping, !compact { typing = true } }
     }
 
-    /// Default: a big hold-to-talk pill + a small "Type…" pill.
-    private var talkFirst: some View {
-        HStack(spacing: 12) {
-            VStack(spacing: 4) {
-                HoldToTalkPill(ctx: ctx, recording: $recording)
-                Text(recording ? "release to send" : "or hold \(ctx.settings.data.pushToTalk.symbols) anywhere")
-                    .font(.ui(.caption)).foregroundStyle(.secondary)
-            }
-            Button { withAnimation(Motion.snappy) { typing = true }; focused = true } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "keyboard").font(.system(size: 12))
-                    Text("type…").font(.ui(.body))
-                    Spacer(minLength: 0)
-                }
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 14).frame(width: 170, height: 44)
-                .background(Capsule().fill(Palette.field))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.12)))
-            }
-            .buttonStyle(PressableStyle(plain: true))
-            .padding(.bottom, 18)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
+    /// One composer: the text on top, tools underneath, mic and send on the right.
     private var textInput: some View {
         @Bindable var store = ctx.store
-        return HStack(alignment: .bottom, spacing: 10) {
-            if !compact {
-                MicButton(ctx: ctx, recording: $recording)
-            }
+        let empty = ctx.store.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty
+        return VStack(alignment: .leading, spacing: compact ? 0 : 8) {
             HStack(alignment: .bottom, spacing: 8) {
-                if !compact {
-                    Button(action: attach) { Image(systemName: "paperclip") }
-                        .buttonStyle(.borderless).accessibilityLabel("attach files")
-                    Button {
-                        includeScreen.toggle()
-                        flash = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { flash = false }
-                    } label: {
-                        Image(systemName: includeScreen ? "rectangle.inset.filled.on.rectangle" : "rectangle.on.rectangle")
-                            .foregroundStyle(includeScreen ? Color.accentColor : .secondary)
-                            .scaleEffect(flash ? 1.25 : 1).animation(Motion.bouncy, value: flash)
-                    }
-                    .buttonStyle(.borderless)
-                    .help("include my screen")
-                    .accessibilityLabel(includeScreen ? "screen included" : "include my screen")
-                }
-                TextField(compact ? "ask anything…" : "message \(ctx.store.selected?.title ?? "sidekick")…", text: $store.draft, axis: .vertical)
+                TextField(compact ? "ask anything…" : "ask sidekick anything…", text: $store.draft, axis: .vertical)
                     .textFieldStyle(.plain)
-                    .font(.ui(.title))
+                    .font(.ui(.reading))
                     .lineLimit(1...(compact ? 1 : 8))
                     .focused($focused)
                     .onKeyPress(.return, phases: .down) { press in
@@ -715,34 +694,60 @@ struct InputBar: View {
                         submit()
                         return .handled
                     }
-                    .onKeyPress(.escape) {
-                        if !compact, ctx.store.draft.isEmpty { withAnimation(Motion.snappy) { typing = false } }
-                        return .ignored
-                    }
                     .onChange(of: focused) { _, f in ctx.ui.inputFocused = f }
-                if !ctx.store.isStreaming {
-                    Button(action: submit) {
-                        Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
-                            .frame(width: 26, height: 26).background(Circle().fill(Color.white.opacity(0.25)))
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(ctx.store.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty)
-                    .accessibilityLabel("send")
-                }
+                if compact { sendOrStop(empty: empty) }
             }
-            .padding(.horizontal, 12).padding(.vertical, 9)
-            .background(Capsule().fill(Palette.field))
-            .overlay(Capsule().strokeBorder(focused ? Palette.userBubbleBottom.opacity(0.8) : Color.white.opacity(0.12), lineWidth: focused ? 1.5 : 1))
-            .offset(x: shake)
-            if ctx.store.isStreaming {
-                Button { ctx.store.cancel() } label: {
-                    Image(systemName: "stop.fill").font(.system(size: 13)).foregroundStyle(.black)
-                        .frame(width: 34, height: 34).background(Circle().fill(Color.white))
+            if !compact {
+                HStack(spacing: 2) {
+                    ChatIconButton(symbol: "paperclip", label: "attach files", action: attach)
+                    Button {
+                        includeScreen.toggle()
+                        flash = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { flash = false }
+                    } label: {
+                        Label(includeScreen ? "screen included" : "include screen",
+                              systemImage: includeScreen ? "rectangle.inset.filled.on.rectangle" : "rectangle.on.rectangle")
+                            .font(.ui(.small, weight: .medium))
+                            .foregroundStyle(includeScreen ? Color.accentColor : .secondary)
+                            .padding(.horizontal, 10).frame(height: 28)
+                            .background(Capsule().fill(includeScreen ? Color.accentColor.opacity(0.15) : .clear))
+                            .scaleEffect(flash ? 1.06 : 1).animation(Motion.bouncy, value: flash)
+                    }
+                    .buttonStyle(.plain)
+                    .help("send a picture of your screen with the message")
+                    Spacer()
+                    MicButton(ctx: ctx, recording: $recording, sendWhenDone: empty)
+                    sendOrStop(empty: empty)
                 }
-                .buttonStyle(.borderless).accessibilityLabel("stop generating")
             }
         }
+        .padding(.leading, 14).padding(.trailing, compact ? 8 : 10).padding(.top, compact ? 8 : 12).padding(.bottom, compact ? 8 : 8)
+        .background(RoundedRectangle(cornerRadius: compact ? Theme.Radius.inner : Theme.Radius.card, style: .continuous).fill(Palette.field))
+        .overlay(RoundedRectangle(cornerRadius: compact ? Theme.Radius.inner : Theme.Radius.card, style: .continuous)
+            .strokeBorder(Color.white.opacity(focused ? 0.22 : 0.08), lineWidth: 1))
+        .animation(Motion.fade, value: focused)
+        .offset(x: shake)
         .onAppear { if !compact { focused = true } }
+    }
+
+    @ViewBuilder private func sendOrStop(empty: Bool) -> some View {
+        if ctx.store.isStreaming {
+            Button { ctx.store.cancel() } label: {
+                Image(systemName: "stop.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(.black)
+                    .frame(width: 30, height: 30).background(Circle().fill(Color.white))
+            }
+            .buttonStyle(.plain).help("stop").accessibilityLabel("stop generating")
+        } else {
+            Button(action: submit) {
+                Image(systemName: "arrow.up").font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(empty ? Color.white.opacity(0.4) : .black)
+                    .frame(width: 30, height: 30).background(Circle().fill(empty ? Color.white.opacity(0.1) : Color.white))
+            }
+            .buttonStyle(.plain)
+            .disabled(empty)
+            .animation(Motion.fade, value: empty)
+            .accessibilityLabel("send")
+        }
     }
 
     private func submit() {
@@ -778,58 +783,20 @@ struct InputBar: View {
     }
 }
 
-/// Big blue pill: press and hold to talk, release to send.
-private struct HoldToTalkPill: View {
-    let ctx: ChatContext
-    @Binding var recording: Bool
-    @State private var level: Float = 0
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: recording ? "waveform" : "mic.fill").font(.system(size: 14, weight: .semibold))
-                .contentTransition(.symbolEffect(.replace))
-            Text(recording ? "listening…" : "hold \(ctx.settings.data.pushToTalk.titled.lowercased()) to talk")
-                .font(.ui(.title, weight: .semibold)).lineLimit(1)
-        }
-        .foregroundStyle(Palette.userText)
-        .padding(.horizontal, 22).frame(height: 44)
-        .background(Capsule().fill(Palette.talkPill))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.5), lineWidth: 1))
-        .shadow(color: Palette.userBubbleBottom.opacity(recording ? 0.7 : 0.35), radius: recording ? 12 + CGFloat(level) * 10 : 6)
-        .scaleEffect(recording ? 1.03 : 1)
-        .animation(Motion.snappy, value: recording)
-        .contentShape(Capsule())
-        .gesture(DragGesture(minimumDistance: 0)
-            .onChanged { _ in if !recording { recording = true; ctx.micStart() } }
-            .onEnded { _ in
-                recording = false
-                Task {
-                    if let t = await ctx.micStop(), !t.isEmpty { ctx.store.send(t) }   // release to send
-                }
-            })
-        .task(id: recording) {
-            guard recording else { level = 0; return }
-            while !Task.isCancelled, recording {
-                level = ctx.micLevel()
-                try? await Task.sleep(nanoseconds: 33_000_000)
-            }
-        }
-        .accessibilityLabel("hold to talk; release to send")
-    }
-}
-
+/// Hold to talk. With an empty message box the words are sent when you let go; otherwise they're added to the draft.
 private struct MicButton: View {
     let ctx: ChatContext
     @Binding var recording: Bool
+    var sendWhenDone = false
     @State private var level: Float = 0
 
     var body: some View {
         Image(systemName: recording ? "waveform" : "mic.fill")
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(Palette.userText)
-            .frame(width: 40, height: 40)
-            .background(Circle().fill(Palette.talkPill))
-            .overlay(Circle().stroke(Palette.userBubbleBottom.opacity(recording ? 0.8 : 0), lineWidth: 3).scaleEffect(1 + CGFloat(level) * 0.5))
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(recording ? .white : .secondary)
+            .frame(width: 30, height: 30)
+            .background(Circle().fill(recording ? Color.accentColor : Color.white.opacity(0.06)))
+            .overlay(Circle().stroke(Color.accentColor.opacity(recording ? 0.6 : 0), lineWidth: 3).scaleEffect(1 + CGFloat(level) * 0.6))
             .contentShape(Circle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { _ in if !recording { recording = true; ctx.micStart() } }
@@ -837,7 +804,7 @@ private struct MicButton: View {
                     recording = false
                     Task {
                         if let t = await ctx.micStop(), !t.isEmpty {
-                            ctx.store.draft += (ctx.store.draft.isEmpty ? "" : " ") + t
+                            if sendWhenDone { ctx.store.send(t) } else { ctx.store.draft += (ctx.store.draft.isEmpty ? "" : " ") + t }
                         }
                     }
                 })
@@ -850,7 +817,7 @@ private struct MicButton: View {
                 }
             }
             .help("hold to talk")
-            .accessibilityLabel("hold to dictate into the message")
+            .accessibilityLabel("hold to talk")
     }
 }
 

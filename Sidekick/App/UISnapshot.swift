@@ -26,6 +26,11 @@ enum UISnapshot {
         notch.open(.compact)
         await settle(1.5)
         save(notch.panel.contentView, "chat", dir)
+        if let recent = env.chat.visibleConversations.first(where: { $0.kind != "voice" }) ?? env.chat.visibleConversations.first {
+            env.chat.selectedId = recent.id
+            await settle(1.0)
+            save(notch.panel.contentView, "chat-conversation", dir)
+        }
         notch.close()
 
         for (tag, _, _) in SettingsView.panes {

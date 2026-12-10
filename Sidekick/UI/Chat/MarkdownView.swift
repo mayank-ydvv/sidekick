@@ -25,13 +25,13 @@ private struct BlockView: View {
                 .font(.system(size: level == 1 ? 19 : level == 2 ? 16 : 14, weight: .semibold))
                 .padding(.top, 4)
         case .paragraph(let t):
-            Text(inline(t)).font(.ui(.body)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+            Text(inline(t)).font(.ui(.reading)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
         case .bullet(let items):
             VStack(alignment: .leading, spacing: 5) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("•").foregroundStyle(.secondary)
-                        Text(inline(item)).font(.ui(.body)).fixedSize(horizontal: false, vertical: true)
+                        Text(inline(item)).font(.ui(.reading)).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -40,7 +40,7 @@ private struct BlockView: View {
                 ForEach(Array(items.enumerated()), id: \.offset) { i, item in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("\(start + i).").foregroundStyle(.secondary).monospacedDigit()
-                        Text(inline(item)).font(.ui(.body)).fixedSize(horizontal: false, vertical: true)
+                        Text(inline(item)).font(.ui(.reading)).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
