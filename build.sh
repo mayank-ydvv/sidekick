@@ -5,6 +5,8 @@
 #   ./build.sh install    build and copy to /Applications/Sidekick.app
 set -e
 cd "$(dirname "$0")"
+# Vendored packages have no .git; without a ceiling, git climbs into parent folders (slow or stuck in iCloud).
+export GIT_CEILING_DIRECTORIES="$(dirname "$PWD")"
 DD="$HOME/Library/Developer/Xcode/DerivedData/Sidekick-cli"
 # install defaults to an optimized Release build; build/test default to Debug.
 if [[ "$1" == "uitest" ]]; then
