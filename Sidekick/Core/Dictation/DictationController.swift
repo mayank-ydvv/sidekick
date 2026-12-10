@@ -173,20 +173,27 @@ final class DictationController {
     /// Runs a voice edit. Returns false when there's nothing to edit, so the words get typed as normal dictation.
     private func perform(_ command: DictationCommand) async -> Bool {
         switch command {
-        case .scratch:
-            guard selectLastInsert() != nil else { NSSound.beep(); return true }   // never type "scratch that"
+        case .scratch(let phrase):
+            guard selectLastInsert() != nil else {
+                // "never mind" with nothing to undo is just words; "scratch that" never gets typed.
+                if DictationCommand.softScratch.contains(phrase) { return false }
+                NSSound.beep(); return true
+            }
             await inserter.deleteSelection()
             lastInsert = nil
             return true
         case .rewrite(let instruction):
-            // Your selection first; otherwise what you just dictated.
-            let field = TextInserter.focusedField()
-            let target: String
-            if let sel = field?.selected, !sel.trimmingCharacters(in: .whitespaces).isEmpty { target = sel }
-            else if let ours = selectLastInsert() { target = ours.trimmingCharacters(in: .whitespaces) }
+            // Your selection first; otherwise what you just dictated (selected now).
+            let selected: String
+            if let sel = TextInserter.currentSelection(), !sel.trimmingCharacters(in: .whitespaces).isEmpty { selected = sel }
+            else if let ours = selectLastInsert() { selected = ours }
             else { return false }
             let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
-            guard let edited = await rewrite(target, instruction: instruction) else { NSSound.beep(); return true }
+            let target = selected.trimmingCharacters(in: .whitespaces)
+            guard var edited = await rewrite(target, instruction: instruction) else { NSSound.beep(); return true }
+            // The ai took a few seconds: only replace if exactly that text is still selected (never a whole field).
+            guard TextInserter.currentSelection() == selected else { NSSound.beep(); return true }
+            if selected.hasPrefix(" "), !edited.hasPrefix(" ") { edited = " " + edited }
             if await inserter.replace(with: edited, expectedApp: pid) { lastInsert = nil }
             return true
         }

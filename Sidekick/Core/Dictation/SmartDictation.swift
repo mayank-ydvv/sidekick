@@ -77,12 +77,14 @@ enum DictationStyle: String, Equatable, Sendable {
 
 /// Things you can say while dictating instead of text. Pure.
 enum DictationCommand: Equatable, Sendable {
-    /// "scratch that": remove what you just dictated.
-    case scratch
+    /// "scratch that": remove what you just dictated (the phrase as said).
+    case scratch(String)
     /// "make that shorter", "translate this to hindi"…: rewrite your selection, or what you just dictated.
     case rewrite(String)
 
     static let scratchPhrases: Set<String> = ["scratch that", "delete that", "undo that", "scratch it", "never mind", "nevermind", "remove that"]
+    /// Ordinary words too: typed as text when there's nothing to undo.
+    static let softScratch: Set<String> = ["never mind", "nevermind"]
     static let rewriteStarts = [
         "make that", "make this", "make it", "rewrite that", "rewrite this", "rewrite it", "rephrase that", "rephrase this",
         "translate that", "translate this", "translate it", "shorten that", "shorten this", "fix that", "fix this",
@@ -101,7 +103,7 @@ enum DictationCommand: Equatable, Sendable {
 
     static func parse(_ text: String) -> DictationCommand? {
         let n = normalized(text)
-        if scratchPhrases.contains(n) { return .scratch }
+        if scratchPhrases.contains(n) { return .scratch(n) }
         let words = n.split(separator: " ")
         guard words.count >= 2, words.count <= maxCommandWords,
               rewriteStarts.contains(where: { n == $0 || n.hasPrefix($0 + " ") }) else { return nil }

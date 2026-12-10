@@ -175,6 +175,14 @@ final class TextInserter {
         return ours
     }
 
+    /// The selected text in the focused field right now (nil when there's no field or nothing readable).
+    static func currentSelection() -> String? {
+        guard let el = focusedElement() else { return nil }
+        var sel: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(el, kAXSelectedTextAttribute as CFString, &sel) == .success else { return nil }
+        return sel as? String
+    }
+
     /// Deletes the current selection (backspace works in every app, Chromium/Electron included).
     func deleteSelection() async {
         await Self.keystroke(51, [])

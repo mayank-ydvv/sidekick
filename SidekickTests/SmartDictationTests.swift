@@ -35,8 +35,10 @@ final class SmartDictationTests: XCTestCase {
     }
 
     func testScratchCommands() {
-        XCTAssertEqual(DictationCommand.parse("Scratch that."), .scratch)
-        XCTAssertEqual(DictationCommand.parse("never mind"), .scratch)
+        XCTAssertEqual(DictationCommand.parse("Scratch that."), .scratch("scratch that"))
+        XCTAssertEqual(DictationCommand.parse("never mind"), .scratch("never mind"))
+        XCTAssertTrue(DictationCommand.softScratch.contains("never mind"))
+        XCTAssertFalse(DictationCommand.softScratch.contains("scratch that"))
         XCTAssertNil(DictationCommand.parse("Scratch that itch on my back."))
     }
 
