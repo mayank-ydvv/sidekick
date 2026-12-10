@@ -20,6 +20,9 @@ final class OverlayController {
     private var monitors: [Any] = []
     /// Hidden along with the Mac pointer, which macOS hides while you type text; any mouse movement brings it back.
     private var idleHidden = false
+    /// Hidden while another app hides the Mac pointer (a playing video, a game).
+    private var pointerHidden = false
+    private var pointerTimer: Timer?
 
     // User ink (spatial context)
     private(set) var inkEnabled = false
@@ -66,6 +69,12 @@ final class OverlayController {
         }) { monitors.append(k) }
         observeState()
         placeBuddyAtRest(animated: false)
+        let t = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkPointer() }
+        }
+        t.tolerance = 0.05
+        RunLoop.main.add(t, forMode: .common)
+        pointerTimer = t
     }
 
     // MARK: Windows
@@ -112,7 +121,7 @@ final class OverlayController {
         case .transcribing, .thinking: mood = .thinking
         case .speaking: mood = .speaking
         case .idle, .message:
-            mood = isPointing ? .pointing : state.alwaysOn ? .listening : (settings.data.showBuddy && !idleHidden ? .idle : .hidden)
+            mood = isPointing ? .pointing : state.alwaysOn ? .listening : (settings.data.showBuddy && !idleHidden && !pointerHidden ? .idle : .hidden)
         }
         buddy.setMood(isPointing && mood != .listening ? .pointing : mood)
         buddy.setLevel(state.level)
@@ -143,8 +152,22 @@ final class OverlayController {
         setIdleHidden(true)
     }
 
+    /// Follows the Mac pointer's visibility while the buddy is idle; while Sidekick is busy it always shows.
+    private func checkPointer() {
+        let idle: Bool = switch state.phase {
+        case .idle, .message: !isPointing && !state.alwaysOn && settings.data.showBuddy
+        default: false
+        }
+        let hidden = idle && PointerVisibility.isHidden()
+        guard hidden != pointerHidden else { return }
+        pointerHidden = hidden
+        Log.app.notice("buddy \(hidden ? "hidden with" : "back with", privacy: .public) the Mac pointer")
+        applyState()
+    }
+
     private func mouseMoved() {
         setIdleHidden(false)
+        if pointerHidden { checkPointer() }
         if isPointing {
             if hypot(NSEvent.mouseLocation.x - pointOrigin.x, NSEvent.mouseLocation.y - pointOrigin.y) > Self.returnDistance {
                 endPointing()
