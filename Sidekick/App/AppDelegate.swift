@@ -89,6 +89,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { await LangProbe.run(env: env) }
             return
         }
+        if let folder = LaunchFlags.string("snapshotUI") {
+            Task { await UISnapshot.run(env: env, folder: folder) }
+            return
+        }
         if LaunchFlags.bool("uiTest") {
             Task { await UITest.run(env: env) }
             return

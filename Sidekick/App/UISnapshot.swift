@@ -1,0 +1,61 @@
+import AppKit
+import SwiftUI
+
+/// `Sidekick -snapshotUI <folder>`: saves a PNG of every main screen (notch hub tabs, chat, settings panes, setup)
+/// so the look can be checked without screen recording. Draws each window's own views in-process, then quits.
+/// Nothing is sent anywhere and no hotkeys are installed.
+@MainActor
+enum UISnapshot {
+    static func run(env: AppEnvironment, folder: String) async {
+        let dir = URL(fileURLWithPath: (folder as NSString).expandingTildeInPath, isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        let notch = NotchController { c in AnyView(ChatView(ctx: env.chatContext(c))) }
+        notch.ui.island = env.island
+        notch.ui.hubServices = env.hub
+        notch.settings = env.settings
+        notch.openSettings = { tab in env.showSettings(tab: tab) }
+
+        for tab in HubTab.allCases where tab != .chat {
+            notch.select(tab)
+            notch.open(.peek)
+            await settle(1.0)
+            save(notch.panel.contentView, "hub-\(tab.rawValue)", dir)
+        }
+        notch.select(.chat)
+        notch.open(.compact)
+        await settle(1.5)
+        save(notch.panel.contentView, "chat", dir)
+        notch.close()
+
+        for (tag, _, _) in SettingsView.panes {
+            env.showSettings(tab: tag)
+            await settle(0.8)
+            save(window("sidekick settings")?.contentView, "settings-\(tag)", dir)
+        }
+        window("sidekick settings")?.close()
+
+        env.showOnboarding()
+        await settle(1.0)
+        save(window("welcome to sidekick")?.contentView, "setup", dir)
+
+        print("SNAPSHOT done → \(dir.path)"); fflush(stdout)
+        exit(0)
+    }
+
+    private static func window(_ title: String) -> NSWindow? { NSApp.windows.first { $0.title == title } }
+
+    private static func settle(_ seconds: Double) async {
+        try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+    }
+
+    private static func save(_ view: NSView?, _ name: String, _ dir: URL) {
+        guard let view, view.bounds.width > 0, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            print("SNAPSHOT \(name): no view"); return
+        }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        guard let png = rep.representation(using: .png, properties: [:]) else { return }
+        try? png.write(to: dir.appendingPathComponent("\(name).png"))
+        print("SNAPSHOT \(name) \(Int(view.bounds.width))x\(Int(view.bounds.height))"); fflush(stdout)
+    }
+}

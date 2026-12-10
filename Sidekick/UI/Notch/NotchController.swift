@@ -143,7 +143,7 @@ final class NotchUIState {
 @MainActor
 final class NotchController {
     let ui = NotchUIState()
-    private let panel: NotchPanel
+    private(set) var panel: NotchPanel
     private var geometry: NotchGeometry
     private var screen: NSScreen
     private var monitors: [Any] = []
