@@ -90,6 +90,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { await LangProbe.run(env: env) }
             return
         }
+        if let q = LaunchFlags.string("intentProbe") {
+            // Runs the Siri / Shortcuts actions in-process (the note it saves is deleted again).
+            let question = String(decoding: Array(q.utf8), as: UTF8.self)
+            Task {
+                var ask = AskSidekickIntent()
+                ask.question = question
+                do { _ = try await ask.perform(); print("INTENT ask ok: \(try await env.quickAnswer(question))") }
+                catch { print("INTENT ask failed: \(error)") }
+                var save = SaveSidekickNoteIntent()
+                save.text = "intent probe note, safe to delete"
+                save.title = nil
+                do {
+                    _ = try await save.perform()
+                    let n = env.hub.notes.notes.first { $0.body == "intent probe note, safe to delete" }
+                    print("INTENT save ok title=\(n?.title ?? "missing")")
+                    if let n { env.hub.notes.remove(n) }
+                } catch { print("INTENT save failed: \(error)") }
+                do { _ = try await StopMeetingNotesIntent().perform(); print("INTENT stop-notes ok (not recording)") }
+                catch { print("INTENT stop-notes failed: \(error)") }
+                fflush(stdout); exit(0)
+            }
+            return
+        }
         if LaunchFlags.bool("meetingLifecycleProbe") {
             // start → two 5 s chunks → stop, counting audio only (nothing transcribed or kept).
             Task {

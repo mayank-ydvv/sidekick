@@ -5,6 +5,8 @@ import SwiftUI
 /// Wires all services together. Created once at launch.
 @MainActor
 final class AppEnvironment {
+    /// The running app's environment (Siri / Shortcuts intents reach the app through this).
+    private(set) static weak var current: AppEnvironment?
     let state = AppState()
     let settings = AppSettings()
     let usage: UsageStore
@@ -46,6 +48,7 @@ final class AppEnvironment {
     init() {
         // Keys saved by older versions move out of the macOS Keychain once (never while unit tests run).
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil { Keychain.migrateLegacy() }
+        defer { Self.current = self }
         usage = UsageStore(prices: settings.data.prices, budget: settings.data.dailyBudgetUSD)
         gemini = GeminiClient(apiKey: { Keychain.get(Keychain.geminiAccount) }, providers: providers)
         do {
@@ -305,6 +308,26 @@ final class AppEnvironment {
             if await stt.isLoading { return }
             self?.loadWhisper(model)
         }
+    }
+
+    /// One question, one plain-text answer (Siri / Shortcuts): same ai, memory and language rules as chat.
+    func quickAnswer(_ question: String) async throws -> String {
+        let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return "ask me something!" }
+        let template = Bundle.main.url(forResource: "chat", withExtension: "md")
+            .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "You are Sidekick, a friendly, helpful assistant."
+        let ctx = PromptBuilder.Context(profile: memory.promptProfile, volatile: memory.promptVolatile)
+        let system = PromptBuilder.system(template: template, context: ctx) + PromptBuilder.languageLine(for: q)
+            + "\nThis answer is shown in Shortcuts or read aloud by Siri: plain text, no markdown, no tags, short unless they ask for detail."
+        let req = GeminiRequest(model: settings.data.fastModel, system: system, turns: [GeminiTurn(role: .user, text: q)],
+                                thinkingLevel: "low", maxOutputTokens: 2048)
+        var out = ""
+        var model: String?
+        var u: TokenUsage?
+        for try await c in gemini.stream(req) { out += c.text; model = c.model ?? model; if let cu = c.usage { u = cu } }
+        if let u { usage.record(model: model ?? req.model, usage: u) }
+        let answer = SentenceSplitter.stripTags(out).trimmingCharacters(in: .whitespacesAndNewlines)
+        return answer.isEmpty ? "hmm, i didn't get an answer — try again?" : answer
     }
 
     func saveAPIKey(_ key: String) {

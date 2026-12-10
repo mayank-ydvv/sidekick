@@ -63,6 +63,10 @@ speech-to-text) runs locally.
   owners, open questions) into the notch's notes tab with the full transcript. It only starts when you ask; tell the
   other people you're taking notes.
 
+### 🗣️ Siri & Shortcuts
+- Say "Ask Sidekick" to Siri, or use Sidekick's actions in the Shortcuts app and automations: **Ask Sidekick**
+  (returns the answer as text), **Run a Sidekick Task**, **Start / Stop Meeting Notes** and **Save a Sidekick Note**.
+
 ### 🧠 Memory
 - A plain-markdown profile you can read and edit, organised into **About me, Work & projects, Preferences, People,
   Interests & habits**, plus short-term context that expires after a week. It only stores what *you* said — never
