@@ -9,6 +9,7 @@ struct BuddiesTab: View {
     @State private var routinePrompt = ""
     @State private var routineSchedule = "daily 21:00"
     @State private var error: String?
+    @State private var createError: String?
 
     var body: some View {
         Form {
@@ -17,10 +18,15 @@ struct BuddiesTab: View {
                 TextField("what it does", text: $newRole)
                 Button("create") {
                     Task {
-                        _ = try? await env.buddies.create(name: newName, role: newRole)
-                        newName = ""; newRole = ""
+                        do {
+                            _ = try await env.buddies.create(name: newName, role: newRole)
+                            newName = ""; newRole = ""; createError = nil
+                        } catch {
+                            createError = "couldn't create the buddy — \(Friendly.message(error))"
+                        }
                     }
-                }.disabled(newName.isEmpty || newRole.isEmpty)
+                }.disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty || newRole.trimmingCharacters(in: .whitespaces).isEmpty)
+                if let createError { Text(createError).font(.caption).foregroundStyle(.orange) }
                 Text("or just ask: \"make me a buddy that summarizes my day every evening at 9\"").font(.caption).foregroundStyle(.secondary)
             }
             ForEach(env.buddies.buddies) { b in
@@ -55,7 +61,7 @@ struct BuddiesTab: View {
                                 .buttonStyle(.borderless).accessibilityLabel("delete routine")
                         }
                     }
-                    Button("add routine…") { routineFor = b }
+                    Button("add routine…") { error = nil; routineFor = b }
                 }
             }
         }
