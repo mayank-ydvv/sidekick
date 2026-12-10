@@ -257,8 +257,9 @@ final class NeuralTTS {
         started = false
         replyHindi = nil
         inFlight = [:]
+        // The headset hold is about the hardware, not this reply: it stays until it runs out (a reply that is
+        // replaced right away, like the hand-off to the smart model, must still wait for the AirPods).
         held = []
-        holdUntil = nil
         flushWork?.cancel(); flushWork = nil
         players.values.forEach { $0.stop() }
     }
@@ -526,8 +527,8 @@ final class SpeechOutput {
     }
 
     func stop() {
+        // systemHoldUntil stays: see NeuralTTS.stop().
         systemFlush?.cancel(); systemFlush = nil
-        systemHoldUntil = nil
         heldSentences = []
         system.stop()
         neural.stop()
