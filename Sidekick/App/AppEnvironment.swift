@@ -646,6 +646,12 @@ final class AppEnvironment {
             memory.deleteAll()
             dictionary.removeAll()
             removeAPIKey()
+            for k in ProviderKind.allCases { removeProviderKey(k) }
+            hub.snippets.removeAll()
+            hub.notes.removeAll()
+            hub.clipboard.clear()
+            island.shelf.clear()   // the list only; the files themselves stay where they are
+            UserDefaults.standard.removeObject(forKey: "hub.weather")   // cached weather includes your city
             chat.newChat()
             for s in mcp.servers { mcp.remove(s) }
             try? FileManager.default.removeItem(at: wiki.directory)

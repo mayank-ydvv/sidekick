@@ -197,6 +197,7 @@ final class SnippetStore {
 
     func update(_ s: Snippet) { if let i = items.firstIndex(where: { $0.id == s.id }) { items[i] = s } }
     func remove(_ s: Snippet) { items.removeAll { $0.id == s.id } }
+    func removeAll() { items = [] }
 
     func copy(_ s: Snippet) {
         NSPasteboard.general.clearContents()
@@ -262,6 +263,7 @@ final class QuickNotes {
     }
 
     func remove(_ n: Note) { notes.removeAll { $0.id == n.id } }
+    func removeAll() { notes = [] }
 
     private func save() {
         if let d = try? JSONEncoder().encode(notes) { try? d.write(to: url, options: .atomic) }
