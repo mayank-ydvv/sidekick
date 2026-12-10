@@ -17,7 +17,7 @@ extension IslandHub {
     var closedLayout: IslandLayout? {
         if let a = alert {
             switch a.kind {
-            case .bluetooth, .focus, .timerDone, .meetingNow, .shelf: return .strip(44)
+            case .bluetooth, .focus, .timerDone, .meetingNow, .shelf, .hint: return .strip(44)
             default: return .sides
             }
         }
@@ -187,6 +187,10 @@ struct IslandClosedView: View {
             case .shelf(let count):
                 Image(systemName: "tray.full.fill").foregroundStyle(IslandColor.blue).font(.system(size: 15))
                 Text(count == 1 ? "1 file on the shelf" : "\(count) files on the shelf").font(.ui(.body, weight: .semibold))
+                Spacer(minLength: 6)
+            case .hint(let text):
+                BuddyAvatarView(preset: "cloud:6", size: 22)
+                Text(text).font(.ui(.body, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
                 Spacer(minLength: 6)
             default: EmptyView()
             }
@@ -518,7 +522,7 @@ private struct PulsingDot: View {
     @State private var on = false
     var body: some View {
         Circle().fill(color).frame(width: 9, height: 9).opacity(on ? 1 : 0.35)
-            .onAppear { withAnimation(.easeInOut(duration: 0.8).repeatForever()) { on = true } }
+            .onAppear { guard !Motion.reduceMotion else { return }; withAnimation(.easeInOut(duration: 0.8).repeatForever()) { on = true } }
     }
 }
 

@@ -180,6 +180,7 @@ final class TalkCoordinator {
         state.transcript = ""
         state.reply = ""
         state.phase = .listening
+        UserDefaults.standard.set(3, forKey: "hint.talkShown")   // you've talked: no more "hold … to talk" hints
         tts.warmNatural()
         overlay.beginInkCapture()
         bubble.show(near: overlay.buddyPoint)

@@ -36,6 +36,8 @@ struct IslandAlert: Equatable, Identifiable {
         case timerDone(label: String)
         case meetingNow(title: String, joinURL: URL?)
         case shelf(count: Int)
+        /// A friendly tip from sidekick (e.g. how to talk to it, for the first few launches).
+        case hint(text: String)
     }
     let id = UUID()
     var kind: Kind
@@ -115,6 +117,7 @@ final class IslandHub {
         case .charging, .lowBattery, .focus, .privacy: return d.islandSystem
         case .timerDone, .meetingNow: return d.islandTimers
         case .shelf: return d.islandShelf
+        case .hint: return true
         }
     }
 

@@ -229,6 +229,19 @@ final class AppEnvironment {
         }
     }
 
+    /// For the first three launches after setup, the notch says how to talk to sidekick. Stops once you've talked.
+    private func showTalkHintIfNew() {
+        let key = "hint.talkShown"
+        let shown = UserDefaults.standard.integer(forKey: key)
+        guard settings.data.onboardingDone, shown < 3 else { return }
+        UserDefaults.standard.set(shown + 1, forKey: key)
+        let keys = settings.data.pushToTalk.symbols
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+            guard let self, self.state.phase == .idle else { return }
+            self.island.show(.init(kind: .hint(text: "hold \(keys) anywhere to talk to me"), duration: 6))
+        }
+    }
+
     func installHotkeysIfNeeded() {
         guard !hotkeys.isRunning else { return }
         state.hotkeyInstalled = hotkeys.start()
@@ -449,6 +462,7 @@ final class AppEnvironment {
 
     private func startIsland() {
         island.start(settings: settings)
+        showTalkHintIfNew()
         let watchers = SystemWatchers(hub: island, settings: settings)
         watchers.ownMicActive = { [weak self] in
             guard let self else { return false }

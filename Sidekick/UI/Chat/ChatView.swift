@@ -509,7 +509,7 @@ private struct StreamingRow: View {
                     VStack(alignment: .leading, spacing: 6) {
                         MarkdownView(blocks: streaming.md.blocks)
                         RoundedRectangle(cornerRadius: 1).fill(Color.white.opacity(caret ? 0.8 : 0)).frame(width: 7, height: 14)
-                            .onAppear { withAnimation(.easeInOut(duration: 0.5).repeatForever()) { caret.toggle() } }
+                            .onAppear { guard !Motion.reduceMotion else { return }; withAnimation(.easeInOut(duration: 0.5).repeatForever()) { caret.toggle() } }
                     }
                 }
             }
@@ -530,7 +530,7 @@ private struct TypingDots: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 11)
         .background(Capsule().fill(Palette.replyBubble))
-        .onAppear { withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { phase = .pi * 2 } }
+        .onAppear { guard !Motion.reduceMotion else { return }; withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { phase = .pi * 2 } }
         .accessibilityLabel("thinking")
     }
 }
