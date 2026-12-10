@@ -5,30 +5,66 @@ import Charts
 struct SettingsView: View {
     let env: AppEnvironment
 
-    /// (tag, title, symbol). A sidebar instead of a tab bar: ten tabs don't fit the window, and macOS hides the
-    /// whole tab bar behind a "»" button when they overflow.
-    static let panes: [(String, String, String)] = [
-        ("general", "general", "gearshape"), ("shortcuts", "shortcuts", "keyboard"), ("voice", "voice", "waveform"),
-        ("ai", "ai & keys", "sparkles"), ("memory", "memory", "brain"), ("dictionary", "dictionary", "character.book.closed"),
-        ("skills", "skills", "wand.and.stars"), ("buddies", "buddies", "person.2"),
-        ("connections", "connections", "point.3.connected.trianglepath.dotted"), ("usage", "usage", "chart.bar"),
+    /// The six sections in the sidebar: (tag, title, symbol, icon colour).
+    static let panes: [(String, String, String, Color)] = [
+        ("general", "general", "gearshape.fill", Color(white: 0.55)),
+        ("voice", "voice & shortcuts", "waveform", Color(red: 1.0, green: 0.45, blue: 0.25)),
+        ("ai", "ai & usage", "sparkles", Color(red: 0.55, green: 0.4, blue: 0.95)),
+        ("memory", "memory & words", "brain.head.profile", Color(red: 0.95, green: 0.35, blue: 0.55)),
+        ("buddies", "buddies & skills", "person.2.fill", Color(red: 0.2, green: 0.55, blue: 1.0)),
+        ("connections", "connections", "point.3.connected.trianglepath.dotted", Color(red: 0.2, green: 0.72, blue: 0.45)),
     ]
+
+    /// Sections with two pages show a switch at the top: (page tag, title). Old tags ("usage", "shortcuts"…)
+    /// still open the right page.
+    static let pages: [String: [(String, String)]] = [
+        "voice": [("voice", "voice"), ("shortcuts", "shortcuts")],
+        "ai": [("ai", "keys & models"), ("usage", "usage")],
+        "memory": [("memory", "memory"), ("dictionary", "dictionary")],
+        "buddies": [("buddies", "buddies"), ("skills", "skills")],
+    ]
+
+    /// Every page tag (for snapshots).
+    static var allPages: [String] { panes.flatMap { p in pages[p.0]?.map(\.0) ?? [p.0] } }
+
+    static func section(of tag: String) -> String {
+        if panes.contains(where: { $0.0 == tag }) { return tag }
+        return pages.first { $0.value.contains { $0.0 == tag } }?.key ?? "general"
+    }
 
     var body: some View {
         @Bindable var state = env.state
         HStack(spacing: 0) {
-            List(selection: Binding(get: { Optional(state.settingsTab) }, set: { if let t = $0 { state.settingsTab = t } })) {
+            List(selection: Binding(get: { Optional(Self.section(of: state.settingsTab)) },
+                                    set: { if let t = $0, t != Self.section(of: state.settingsTab) { state.settingsTab = t } })) {
                 ForEach(Self.panes, id: \.0) { p in
-                    Label(p.1, systemImage: p.2).tag(p.0)
+                    Label {
+                        Text(p.1)
+                    } icon: {
+                        Image(systemName: p.2).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+                            .frame(width: 22, height: 22)
+                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(p.3.gradient))
+                    }
+                    .padding(.vertical, 2)
+                    .tag(p.0)
                 }
             }
             .listStyle(.sidebar)
-            .frame(width: 170)
+            .frame(width: 200)
             Divider()
-            pane(state.settingsTab)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 0) {
+                if let pages = Self.pages[Self.section(of: state.settingsTab)] {
+                    Picker("", selection: $state.settingsTab) {
+                        ForEach(pages, id: \.0) { Text($0.1).tag($0.0) }
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    .padding(.top, 16).padding(.bottom, 2)
+                }
+                pane(state.settingsTab)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: 760, height: 560)
+        .frame(width: 780, height: 580)
     }
 
     @ViewBuilder private func pane(_ tag: String) -> some View {
@@ -53,7 +89,7 @@ private struct GeneralTab: View {
         @Bindable var s = env.settings
         Form {
             Section("talking") {
-                LabeledContent("push to talk") { Text("hold \(s.data.pushToTalk.symbols) · change in shortcuts") }
+                LabeledContent("push to talk") { Text("hold \(s.data.pushToTalk.symbols) · change in voice & shortcuts") }
                 LabeledContent("dictation") { Text("hold \(s.data.dictateKeys.symbols) · double-tap for hands-free") }
                 LabeledContent("hotkeys") {
                     Text(env.state.hotkeyInstalled ? "active" : "need accessibility permission")
@@ -137,7 +173,7 @@ private struct VoiceTab: View {
                         Text("listen with groq (most accurate)")
                         Text(env.state.freeProviderKeys.contains(.groq)
                              ? "your voice clips are sent to groq to be turned into text. the on-device model takes over if groq is unavailable."
-                             : "needs a groq key (settings → ai & keys). until then the on-device model listens.")
+                             : "needs a groq key (settings → ai & usage). until then the on-device model listens.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -248,7 +284,7 @@ private struct GeminiKeyRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("api key").frame(width: 78, alignment: .leading)
-                SecureField("", text: $newKey, prompt: Text(saved ? "•••••••• (saved) — paste a new key to replace" : "paste gemini api key"))
+                SecureField("", text: $newKey, prompt: Text(saved ? "•••••••• saved" : "paste gemini api key"))
                     .labelsHidden().onSubmit(save)
                 if newKey.isEmpty {
                     Button("paste key") {
@@ -324,7 +360,7 @@ private struct ProviderKeyRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(kind.name).frame(width: 78, alignment: .leading)
-                SecureField("", text: $newKey, prompt: Text(saved ? "•••••••• (saved) — paste a new key to replace" : "paste \(kind.name) api key"))
+                SecureField("", text: $newKey, prompt: Text(saved ? "•••••••• saved" : "paste \(kind.name) api key"))
                     .labelsHidden().onSubmit(save)
                     // A pasted key saves itself; the button is there for typed keys.
                     .onChange(of: newKey) { _, k in if ProviderKind.isComplete(k), !checking { save() } }

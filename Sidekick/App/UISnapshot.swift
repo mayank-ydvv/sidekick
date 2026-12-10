@@ -33,16 +33,16 @@ enum UISnapshot {
         }
         notch.close()
 
-        for (tag, _, _) in SettingsView.panes {
+        for tag in SettingsView.allPages {
             env.showSettings(tab: tag)
             await settle(0.8)
-            save(window("sidekick settings")?.contentView, "settings-\(tag)", dir)
+            save(window("sidekick settings")?.contentView?.superview, "settings-\(tag)", dir)
         }
         window("sidekick settings")?.close()
 
         env.showOnboarding()
         await settle(1.0)
-        save(window("welcome to sidekick")?.contentView, "setup", dir)
+        save(window("welcome to sidekick")?.contentView?.superview, "setup", dir)
 
         print("SNAPSHOT done → \(dir.path)"); fflush(stdout)
         exit(0)

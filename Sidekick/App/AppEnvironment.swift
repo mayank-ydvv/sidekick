@@ -377,7 +377,7 @@ final class AppEnvironment {
 
     func showSettings(tab: String? = nil) {
         if let tab { state.settingsTab = tab }
-        windows.show(id: "settings", title: "sidekick settings", size: CGSize(width: 760, height: 560)) {
+        windows.show(id: "settings", title: "sidekick settings", size: CGSize(width: 780, height: 580)) {
             SettingsView(env: self)
         }
     }
@@ -684,7 +684,7 @@ final class AppEnvironment {
     /// ⌃⌥ is VoiceOver's modifier; warn when both are in use.
     var hotkeyConflict: String? {
         guard NSWorkspace.shared.isVoiceOverEnabled, settings.data.pushToTalk == [.control, .option] else { return nil }
-        return "⌃⌥ clashes with VoiceOver — change push to talk in settings → shortcuts"
+        return "⌃⌥ clashes with VoiceOver — change push to talk in settings → voice & shortcuts"
     }
 
     func applyLaunchAtLogin() {
