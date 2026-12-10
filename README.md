@@ -85,9 +85,9 @@ All shortcuts can be changed in Settings → Shortcuts.
 
 ## Getting started
 
-**Requirements:** macOS 14.2+ on Apple silicon, Xcode 16+, `brew install xcodegen`, and a
-[Gemini API key](https://aistudio.google.com/apikey) (the free tier works). Optional free keys: Groq and OpenRouter
-(Settings → ai & keys).
+**Requirements:** macOS 14.2+ on Apple silicon, Xcode 16+, `brew install xcodegen`, and at least one AI key — a free
+[Groq key](https://console.groq.com/keys) is the quickest start; [OpenRouter](https://openrouter.ai/settings/keys) and
+[Gemini](https://aistudio.google.com/apikey) (free tier) work too. Tasks (agents) and web search need the Gemini key.
 
 ```bash
 git clone https://github.com/mayank-ydvv/sidekick.git
@@ -98,8 +98,8 @@ cd sidekick
 open /Applications/Sidekick.app
 ```
 
-On first launch, onboarding asks for **Microphone, Screen Recording, Accessibility and Input Monitoring**, your Gemini key
-(stored in the Keychain), and downloads the Whisper model. Calendar & Reminders access can be granted in Settings.
+On first launch, onboarding asks for **Microphone, Screen Recording, Accessibility and Input Monitoring** and an AI key
+(Groq, OpenRouter or Gemini — stored in the Keychain), and downloads the Whisper model. Calendar & Reminders access can be granted in Settings.
 
 ---
 
