@@ -260,6 +260,66 @@ final class NotchController {
         guard a != ui.activity else { return }
         withAnimation(Motion.smooth) { ui.activity = a }
         refreshClosed()
+        applyPresence()
+    }
+
+    // MARK: Full screen
+
+    /// An app (a video, a game) is full screen on the notch screen: the notch gets out of the way.
+    private(set) var fullscreen = false
+    private var fullscreenVotes = 0
+    private var panelHidden = false
+    private var presenceTimer: Timer?
+
+    private func watchFullscreen() {
+        let t = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkFullscreen() }
+        }
+        t.tolerance = 0.1
+        RunLoop.main.add(t, forMode: .common)
+        presenceTimer = t
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkFullscreen() }
+        }
+    }
+
+    /// Two readings in a row must agree, so the Space-switch animation can't make the notch flicker.
+    private func checkFullscreen() {
+        let now = FullscreenDetector.isFullscreen(on: screen)
+        guard now != fullscreen else { fullscreenVotes = 0; return }
+        fullscreenVotes += 1
+        guard fullscreenVotes >= 2 else { return }
+        fullscreenVotes = 0
+        fullscreen = now
+        Log.app.notice("full screen \(now ? "on" : "off", privacy: .public) on the notch screen")
+        applyPresence()
+    }
+
+    /// Hidden in full screen, unless Sidekick is busy (listening, thinking, speaking…) or the panel is open.
+    func applyPresence() {
+        let show = !fullscreen || ui.isOpen || ui.activity != .none
+        guard show == panelHidden else { return }
+        panelHidden = !show
+        Log.app.notice("notch \(show ? "shown" : "hidden", privacy: .public)")
+        if show {
+            panel.alphaValue = 0
+            panel.orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.2
+                panel.animator().alphaValue = 1
+            }
+        } else {
+            dwell?.cancel(); dwell = nil
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = 0.25
+                panel.animator().alphaValue = 0
+            }, completionHandler: { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.panelHidden else { return }
+                    self.panel.orderOut(nil)
+                }
+            })
+        }
     }
 
     func content() -> AnyView { makeContent(self) }
@@ -285,6 +345,7 @@ final class NotchController {
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.screensChanged() }
         }
+        watchFullscreen()
     }
 
     private func screensChanged() {
@@ -300,7 +361,7 @@ final class NotchController {
         guard !ui.poppedOut else { return }
         let p = NSEvent.mouseLocation
         if !ui.isOpen {
-            if hoverEnabled(), geometry.isHotspot(p, screenTop: screen.frame.maxY) {
+            if !panelHidden, hoverEnabled(), geometry.isHotspot(p, screenTop: screen.frame.maxY) {
                 if dwell == nil {
                     let w = DispatchWorkItem { [weak self] in
                         guard let self else { return }
@@ -369,6 +430,7 @@ final class NotchController {
         guard !ui.poppedOut else { popoutWindow?.makeKeyAndOrderFront(nil); return }
         shrinkWork?.cancel()
         onOpen?()
+        defer { applyPresence() }
         let target = size == .compact && ui.size == .expanded ? .expanded : size
         let from = ui.targetSize
         let to: CGSize = {
@@ -415,6 +477,7 @@ final class NotchController {
             withAnimation(Motion.notchClose) { self.ui.size = .closed }
             self.scheduleShrink(to: self.closedFrameSize, after: 0.65)
             self.lastClosedFrame = self.closedFrameSize
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in self?.applyPresence() }
         }
         ui.inputFocused = false
         ui.wantsTyping = false

@@ -472,3 +472,8 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 - "Hi/Hey Sidekick WhatsApp" as a whole sentence is read as "what's up?" ("open WhatsApp" is untouched).
 - Talking works before the on-device model has finished loading when Groq listening is on.
 - `-sttProbe … -sttCompare YES` prints on-device, on-device + hint and Groq side by side; `-sttGroqDown YES` checks the fallback.
+
+## 0.16.0 — Out of the way during videos
+- The buddy cursor hides whenever the Mac pointer is hidden by any app — a playing video, a game, a web player using `cursor: none` — and comes back with the pointer. Checked 5× a second from WindowServer's cursor-visible flag and from whether the current cursor image is fully transparent. While Sidekick is listening, thinking or speaking the buddy stays visible.
+- The notch hides while an app is in native full screen on the notch screen (no Dock window there and one app window spans the screen), and comes back when you leave full screen. It still appears while Sidekick is busy or when you open it with the hotkey; hovering the hidden notch does nothing. Two matching readings 0.5 s apart are needed, so Space-switch animations don't make it flicker.
+- `build.sh` stops git from climbing above the project (the vendored GRDB has no `.git`, and Xcode's `git describe` could hang on a parent repo).
