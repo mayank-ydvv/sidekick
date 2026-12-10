@@ -40,6 +40,9 @@ final class AppEnvironment {
     let suggester: ProactiveSuggester
     private var controlTaps = TapCounter()
     private(set) var agentCard: AgentCardController!
+    /// One-key AI commands (fix grammar, summarize…) and the card that shows their answers.
+    let commands: AICommandRunner
+    private(set) var commandCard: CommandCardController!
     private let chatTTS = SystemTTS()
     private(set) var coordinator: TalkCoordinator!
     private(set) var dictation: DictationController!
@@ -69,6 +72,8 @@ final class AppEnvironment {
         hotkeys = EventTapManager(pushToTalk: settings.data.pushToTalk, dictate: settings.data.dictateKeys,
                                   alwaysOn: settings.data.alwaysOnKey)
         hotkeys.homeChord = settings.data.homeChord
+        commands = AICommandRunner(gemini: gemini, settings: settings, usage: usage)
+        hotkeys.commandChords = Self.chords(settings.data.aiCommands)
         coordinator = TalkCoordinator(state: state, settings: settings, usage: usage, audio: audio,
                                       stt: stt, capturer: capturer, gemini: gemini)
         dictation = DictationController(state: state, settings: settings, audio: audio, stt: stt,
@@ -131,6 +136,22 @@ final class AppEnvironment {
             self.chat.recordVoiceTurn(user: turn.user, assistant: turn.assistant, model: model, usage: u, cost: cost)
         }
         hotkeys.onHome = { [weak self] in self?.notch.toggle() }
+        commandCard = CommandCardController(runner: commands)
+        hotkeys.onChord = { [weak self] chord in
+            guard let self, let c = AICommands.command(for: chord, in: self.settings.data.aiCommands) else { return }
+            self.commands.run(c)
+        }
+        commands.onShowCard = { [weak self] in self?.commandCard.show() }
+        commands.onHideCard = { [weak self] in self?.commandCard.hide() }
+        commands.onHint = { [weak self] text in self?.island.show(.init(kind: .hint(text: text), duration: 3)) }
+        commands.onAskInChat = { [weak self] text in
+            guard let self, let notch = self.notch else { return }
+            self.chat.newChat()
+            self.chat.draft = text
+            notch.select(.chat)
+            notch.ui.pinned = true
+            notch.open(.expanded, focus: true)
+        }
         agentCard = AgentCardController(runner: agent) { [weak self] text in
             guard let self else { return }
             self.agent.start(task: text, context: "Previous task: \(self.agent.task)")
@@ -193,6 +214,7 @@ final class AppEnvironment {
         }
         hotkeys.onEscape = { [weak self] in
             guard let self else { return false }
+            if self.commands.isVisible { self.commands.close(); return true }
             if self.dictation.isBusy { self.dictation.cancel(); return true }
             if case .countdown = self.agent.status { self.agent.cancel(); return true }
             if self.agent.quietRuns, self.agent.status == .running, !self.state.isBusy { self.agent.cancel(); return true }
@@ -735,8 +757,14 @@ final class AppEnvironment {
         hotkeys.updateBinding(.dictate, d.dictateKeys)
         hotkeys.updateBinding(.control, d.alwaysOnKey)
         hotkeys.homeChord = d.homeChord
+        hotkeys.commandChords = Self.chords(d.aiCommands)
         coordinator.overlay.inkModifiers = d.pushToTalk
         UserDefaults.standard.set(d.pushToTalk.symbols, forKey: "talkSymbols")
+    }
+
+    /// Keys of the commands that can run (enabled, with an instruction).
+    nonisolated static func chords(_ commands: [AICommand]) -> Set<KeyChord> {
+        Set(commands.filter { $0.enabled && !$0.instruction.trimmingCharacters(in: .whitespaces).isEmpty }.compactMap(\.chord))
     }
 
     /// ⌃⌥ is VoiceOver's modifier; warn when both are in use.

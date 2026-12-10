@@ -102,14 +102,15 @@ enum Markdown {
     }
 
     static func bulletItem(_ t: String) -> String? {
-        for p in ["- ", "* ", "• "] where t.hasPrefix(p) { return String(t.dropFirst(p.count)) }
+        // Models often write "*   item": drop the padding after the marker too.
+        for p in ["- ", "* ", "• "] where t.hasPrefix(p) { return String(t.dropFirst(p.count).drop { $0 == " " }) }
         return nil
     }
 
     static func numberedItem(_ t: String) -> (Int, String)? {
         guard let dot = t.firstIndex(where: { $0 == "." || $0 == ")" }), dot > t.startIndex,
               let n = Int(t[..<dot]), t.index(after: dot) < t.endIndex, t[t.index(after: dot)] == " " else { return nil }
-        return (n, String(t[t.index(dot, offsetBy: 2)...]))
+        return (n, String(t[t.index(dot, offsetBy: 2)...].drop { $0 == " " }))
     }
 
     static func isTableSeparator(_ line: String) -> Bool {

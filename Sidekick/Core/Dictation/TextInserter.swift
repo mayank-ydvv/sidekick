@@ -61,14 +61,59 @@ final class TextInserter {
         return Result(method: .paste, element: nil, valueAfter: nil, insertedRange: nil)
     }
 
-    /// Saves the clipboard, pastes, then restores it after 300 ms.
-    private func paste(_ text: String) async {
+    /// Pastes `text` at the cursor (over the selection, if there is one), keeping the user's clipboard.
+    func pasteText(_ text: String) async { await paste(text) }
+
+    /// The selected text in the front app, read by copying it (⌘C) for apps that don't share it through
+    /// Accessibility. The clipboard is put back afterwards. Nil when nothing got copied.
+    func copySelection() async -> String? {
         let pb = NSPasteboard.general
-        let saved: [[NSPasteboard.PasteboardType: Data]] = (pb.pasteboardItems ?? []).map { item in
+        let saved = Self.snapshot(pb)
+        let before = pb.changeCount
+        await Self.keystroke(8, .maskCommand)   // ⌘C
+        for _ in 0..<8 where pb.changeCount == before { try? await Task.sleep(nanoseconds: 40_000_000) }
+        guard pb.changeCount != before else { return nil }
+        let text = pb.string(forType: .string)
+        Self.restore(saved, to: pb)
+        return text
+    }
+
+    /// Replaces the selection with `text`, only if the same app is in front and the selection is still `expected`.
+    func replaceSelection(expected: String, with text: String, pid: pid_t) async -> Bool {
+        let front = NSWorkspace.shared.frontmostApplication
+        guard front?.processIdentifier == pid, let el = Self.focusedElement(), Self.currentSelection() == expected else { return false }
+        var sub: CFTypeRef?
+        AXUIElementCopyAttributeValue(el, kAXSubroleAttribute as CFString, &sub)
+        guard (sub as? String) != "AXSecureTextField" else { return false }
+        if !Self.prefersPaste(front), let before = Self.value(el),
+           AXUIElementSetAttributeValue(el, kAXSelectedTextAttribute as CFString, text as CFString) == .success,
+           let after = Self.value(el), after != before { return true }
+        await paste(text)
+        return true
+    }
+
+    private static func snapshot(_ pb: NSPasteboard) -> [[NSPasteboard.PasteboardType: Data]] {
+        (pb.pasteboardItems ?? []).map { item in
             var d: [NSPasteboard.PasteboardType: Data] = [:]
             for t in item.types { if let v = item.data(forType: t) { d[t] = v } }
             return d
         }
+    }
+
+    private static func restore(_ saved: [[NSPasteboard.PasteboardType: Data]], to pb: NSPasteboard) {
+        pb.clearContents()
+        let items = saved.map { dict -> NSPasteboardItem in
+            let item = NSPasteboardItem()
+            for (t, v) in dict { item.setData(v, forType: t) }
+            return item
+        }
+        if !items.isEmpty { pb.writeObjects(items) }
+    }
+
+    /// Saves the clipboard, pastes, then restores it after 300 ms.
+    private func paste(_ text: String) async {
+        let pb = NSPasteboard.general
+        let saved = Self.snapshot(pb)
         pb.clearContents()
         pb.setString(text, forType: .string)
         let ourChange = pb.changeCount
@@ -86,13 +131,7 @@ final class TextInserter {
 
         try? await Task.sleep(nanoseconds: 300_000_000)
         guard pb.changeCount == ourChange else { return }   // user copied something meanwhile
-        pb.clearContents()
-        let items = saved.map { dict -> NSPasteboardItem in
-            let item = NSPasteboardItem()
-            for (t, v) in dict { item.setData(v, forType: t) }
-            return item
-        }
-        if !items.isEmpty { pb.writeObjects(items) }
+        Self.restore(saved, to: pb)
     }
 
     // MARK: AX helpers

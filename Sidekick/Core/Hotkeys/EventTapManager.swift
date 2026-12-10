@@ -30,6 +30,9 @@ final class EventTapManager {
 
     /// ⌃⌘A by default; rebindable.
     var homeChord: KeyChord = .home
+    /// Keys bound to AI commands; pressing one calls `onChord`.
+    var commandChords: Set<KeyChord> = []
+    var onChord: ((KeyChord) -> Void)?
     /// While recording a new shortcut in Settings, hotkeys don't fire.
     var paused = false
 
@@ -180,6 +183,11 @@ final class EventTapManager {
             if Int(keyCode) == homeChord.keyCode, ModifierSet(cgFlags: event.flags) == homeChord.modifiers,
                event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
                 onHome?()
+                return true
+            }
+            let chord = KeyChord(keyCode: Int(keyCode), modifiers: ModifierSet(cgFlags: event.flags))
+            if commandChords.contains(chord) {
+                if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 { onChord?(chord) }
                 return true
             }
             if keyCode == 53 /* kVK_Escape */, event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {

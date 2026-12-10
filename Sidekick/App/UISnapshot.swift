@@ -49,6 +49,16 @@ enum UISnapshot {
             env.windows.close(id: "onboarding")
         }
 
+        let sample = "Sidekick lives in your Mac's notch. Hold a key to ask about anything on screen, dictate into any app, take meeting notes from both sides of a call, and run small tasks like filing a reminder or filling a web form. It works with free API keys or Apple's on-device model, and keeps voice on your Mac."
+        for c in AICommand.defaults where ["summarize", "shorter"].contains(c.id) {
+            env.commands.run(c, on: sample)
+            await env.commands.wait()
+            await settle(0.6)
+            print("COMMAND \(c.name): \(env.commands.output.replacingOccurrences(of: "\n", with: " ⏎ "))")
+            save(env.commandCard.view, "command-\(c.id)", dir)
+            env.commands.close()
+        }
+
         print("SNAPSHOT done → \(dir.path)"); fflush(stdout)
         exit(0)
     }

@@ -2,7 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 
 /// A key + modifiers chord (e.g. ⌃⌘A for Home).
-struct KeyChord: Codable, Equatable, Sendable {
+struct KeyChord: Codable, Hashable, Sendable {
     var keyCode: Int
     var modifiers: ModifierSet
 

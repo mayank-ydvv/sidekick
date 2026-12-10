@@ -63,6 +63,11 @@ speech-to-text) runs locally.
   owners, open questions) into the notch's notes tab with the full transcript. It only starts when you ask; tell the
   other people you're taking notes.
 
+### ⌨️ AI commands
+- Select text in any app and press a key: **⌃⇧⌘G** fixes grammar, **⌃⇧⌘S** makes it shorter and **⌃⇧⌘T** translates
+  to English, all in place (⌘Z undoes). **⌃⇧⌘U** summarizes and **⌃⇧⌘E** explains in a small card under the notch.
+  With nothing selected they use your clipboard. Change the keys or write your own commands in settings → shortcuts.
+
 ### 🌐 Browser actions
 - Tasks can see your open tabs (Safari, Chrome, Arc, Brave, Edge, Vivaldi), switch to one, read the page you're on
   (including pages you're logged into), fill in forms and click links or buttons. Sidekick never types passwords,

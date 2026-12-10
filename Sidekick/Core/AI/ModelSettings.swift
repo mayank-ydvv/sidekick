@@ -40,6 +40,8 @@ struct SettingsData: Codable, Equatable {
     var dictateKeys: ModifierSet = [.fn, .control]
     var alwaysOnKey: ModifierSet = [.control]
     var homeChord: KeyChord = .home
+    /// One-key AI commands (fix grammar, summarize…).
+    var aiCommands: [AICommand] = AICommand.defaults
     var polishDictation = false
     /// Match each app's style and understand "scratch that" / "make that shorter".
     var smartDictation = true
@@ -101,6 +103,7 @@ extension SettingsData {
         if let v = try? c.decodeIfPresent(type(of: dictateKeys), forKey: .dictateKeys) { dictateKeys = v }
         if let v = try? c.decodeIfPresent(type(of: alwaysOnKey), forKey: .alwaysOnKey) { alwaysOnKey = v }
         if let v = try? c.decodeIfPresent(type(of: homeChord), forKey: .homeChord) { homeChord = v }
+        if let v = try? c.decodeIfPresent(type(of: aiCommands), forKey: .aiCommands) { aiCommands = v }
         if let v = try? c.decodeIfPresent(type(of: polishDictation), forKey: .polishDictation) { polishDictation = v }
         if let v = try? c.decodeIfPresent(type(of: smartDictation), forKey: .smartDictation) { smartDictation = v }
         if let v = try? c.decodeIfPresent(type(of: showBuddy), forKey: .showBuddy) { showBuddy = v }
