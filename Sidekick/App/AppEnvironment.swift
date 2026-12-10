@@ -43,6 +43,8 @@ final class AppEnvironment {
     private(set) var dictation: DictationController!
 
     init() {
+        // Keys saved by older versions move out of the macOS Keychain once (never while unit tests run).
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil { Keychain.migrateLegacy() }
         usage = UsageStore(prices: settings.data.prices, budget: settings.data.dailyBudgetUSD)
         gemini = GeminiClient(apiKey: { Keychain.get(Keychain.geminiAccount) }, providers: providers)
         do {
@@ -348,7 +350,7 @@ final class AppEnvironment {
             checked = false
         }
         guard Keychain.set(k, for: kind.keychainAccount), Keychain.get(kind.keychainAccount) == k else {
-            Log.ai.error("\(kind.name, privacy: .public) key: keychain write failed")
+            Log.ai.error("\(kind.name, privacy: .public) key: saving failed")
             throw KeySaveError.keychain
         }
         refreshProviders()

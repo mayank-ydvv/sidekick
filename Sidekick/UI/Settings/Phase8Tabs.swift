@@ -196,7 +196,7 @@ struct ConnectionsTab: View {
     var body: some View {
         Form {
             Section("add an mcp server") {
-                Text("connect gmail, calendar, notion, linear, slack, github, supabase… through their MCP servers. sign-in (oauth) is handled by each server. tokens are stored in your keychain.")
+                Text("connect gmail, calendar, notion, linear, slack, github, supabase… through their MCP servers. sign-in (oauth) is handled by each server. tokens stay in a private file on this mac.")
                     .font(.caption).foregroundStyle(.secondary)
                 TextField("name (e.g. github)", text: $name)
                 Picker("type", selection: $kind) {

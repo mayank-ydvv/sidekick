@@ -47,3 +47,23 @@ final class GeminiKeyCheckTests: XCTestCase {
         XCTAssertFalse(GeminiError.couldNotCheck(GeminiError.badResponse))
     }
 }
+
+final class SecretFileTests: XCTestCase {
+    func testSecretsPersistOwnerOnly() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("secrets-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let a = SecretFile(directory: dir)
+        XCTAssertTrue(a.set("gsk_test", for: "groq-api-key"))
+        XCTAssertEqual(SecretFile(directory: dir).get("groq-api-key"), "gsk_test")   // survives a reload
+        let file = dir.appendingPathComponent("secrets.json").path
+        let perms = try FileManager.default.attributesOfItem(atPath: file)[.posixPermissions] as? Int
+        XCTAssertEqual(perms, 0o600)
+        let dirPerms = try FileManager.default.attributesOfItem(atPath: dir.path)[.posixPermissions] as? Int
+        XCTAssertEqual(dirPerms, 0o700)
+        a.set(nil, for: "groq-api-key")
+        XCTAssertNil(SecretFile(directory: dir).get("groq-api-key"))
+        XCTAssertFalse(a.migrated)
+        a.markMigrated()
+        XCTAssertTrue(SecretFile(directory: dir).migrated)
+    }
+}

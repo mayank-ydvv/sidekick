@@ -53,7 +53,7 @@ enum KeySaveError: LocalizedError {
     case geminiKey
     var errorDescription: String? {
         switch self {
-        case .keychain: "couldn't save the key in the keychain — try again"
+        case .keychain: "couldn't save the key — try again"
         case .geminiKey: "that's a gemini key — paste it in the api key box at the top"
         }
     }

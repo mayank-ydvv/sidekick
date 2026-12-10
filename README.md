@@ -99,7 +99,7 @@ open /Applications/Sidekick.app
 ```
 
 On first launch, onboarding asks for **Microphone, Screen Recording, Accessibility and Input Monitoring** and an AI key
-(Groq, OpenRouter or Gemini — stored in the Keychain), and downloads the Whisper model. Calendar & Reminders access can be granted in Settings.
+(Groq, OpenRouter or Gemini — stored in a private file only your account can read), and downloads the Whisper model. Calendar & Reminders access can be granted in Settings.
 
 ---
 
@@ -123,7 +123,7 @@ hold ⌃⌥ ─► mic (AVAudioEngine, 16 kHz ring buffer) ──► silence tri
 | Speech to text | Groq Whisper large-v3-turbo when a Groq key is set (optional), else [WhisperKit](https://github.com/argmaxinc/WhisperKit) (Whisper `small`, on-device) |
 | Text to speech | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) + Kokoro / Piper voices, fallback AVSpeechSynthesizer |
 | AI | Groq / OpenRouter (OpenAI-compatible streaming, free tiers) and the Google Gemini REST API (streaming, thinking levels, function calling, search grounding) |
-| Storage | [GRDB](https://github.com/groue/GRDB.swift) (SQLite + FTS5), Keychain, markdown memory files |
+| Storage | [GRDB](https://github.com/groue/GRDB.swift) (SQLite + FTS5), a private secrets file, markdown memory files |
 | Input | CGEventTap hotkeys, Accessibility (AX) for snapping, typing and computer use |
 
 ```
@@ -163,7 +163,7 @@ SidekickTests/  190+ unit tests
 - Screenshots exist only in memory, and only while you use a hotkey, ask about your screen, or an agent is working.
 - Audio is transcribed on your Mac, unless you add a Groq key and keep "listen with groq" on (Settings → voice): then
   voice clips are sent to Groq to be turned into text. Voices are synthesized on your Mac.
-- Chats, memory, notes and settings stay on your Mac. API keys and tokens live in the Keychain.
+- Chats, memory, notes and settings stay on your Mac. API keys and tokens live in `~/Library/Application Support/Sidekick/secrets.json`, readable only by your user account (not the Keychain, which asked for your password after every update because the app has no Apple developer team).
 - Network calls go only to the AI providers you add keys for (Gemini, Groq, OpenRouter), the MCP servers you add, and
   web pages an agent opens for you.
 

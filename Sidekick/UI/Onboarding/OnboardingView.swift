@@ -36,7 +36,7 @@ struct OnboardingView: View {
                             .disabled(key.isEmpty || keyStatus == .checking)
                     }
                     switch keyStatus {
-                    case .ok(let what): Label("\(what) key saved to your keychain", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    case .ok(let what): Label("\(what) key saved", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     case .failed(let m): Label(m, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     default:
                         if env.state.hasAPIKey {
