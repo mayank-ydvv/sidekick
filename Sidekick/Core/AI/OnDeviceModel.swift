@@ -48,12 +48,14 @@ enum OnDeviceModel {
         case unavailable(Status)
         case refused
         case tooLong
+        case language
 
         var errorDescription: String? {
             switch self {
             case .unavailable(let s): "no ai key saved, and apple's on-device ai isn't available (\(s.line))"
             case .refused: "apple's on-device ai won't answer that one — a free groq key in settings gives you a smarter brain"
             case .tooLong: "that's too long for apple's on-device ai — try something shorter, or add a free groq key"
+            case .language: "apple's on-device ai doesn't speak this language yet — add a free groq key in settings"
             }
         }
     }
@@ -160,6 +162,7 @@ enum OnDeviceModel {
                     switch e {
                     case .exceededContextWindowSize: if attempt == 0 { continue }; throw Failure.tooLong
                     case .guardrailViolation, .refusal: throw Failure.refused
+                    case .unsupportedLanguageOrLocale: throw Failure.language
                     default: throw e
                     }
                 }
