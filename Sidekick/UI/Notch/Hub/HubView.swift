@@ -4,12 +4,12 @@ import EventKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The panels of the notch hub (Perch-style). Left of the camera: Home, Chat, Notes, Timer. Right: Snippets, Tray,
-/// Camera, Settings.
+/// The panels of the notch hub. Left of the camera: home, chat, notes. Right: clipboard, tray and a small gear.
+/// The timer opens from its card on home; the camera mirror from the gear page.
 enum HubTab: String, CaseIterable, Identifiable {
     case home, chat, notes, timer, snippets, tray, settings
     var id: String { rawValue }
-    var title: String { rawValue }
+    var title: String { self == .snippets ? "clipboard" : rawValue }
     var symbol: String {
         switch self {
         case .home: "house.fill"
@@ -21,8 +21,10 @@ enum HubTab: String, CaseIterable, Identifiable {
         case .settings: "gearshape.fill"
         }
     }
-    static let left: [HubTab] = [.home, .chat, .notes, .timer]
-    static let right: [HubTab] = [.snippets, .tray, .settings]
+    static let left: [HubTab] = [.home, .chat, .notes]
+    static let right: [HubTab] = [.snippets, .tray]
+    /// Pages opened from inside another tab; the tab bar shows their parent as selected.
+    var parent: HubTab { switch self { case .timer: .home; default: self } }
 }
 
 enum HubStyle {
@@ -44,8 +46,8 @@ struct HubTabBar: View {
                 .padding(.leading, 20)
             Spacer(minLength: ui.notch.width + 16)
             HStack(spacing: 6) {
-                cameraButton
                 ForEach(HubTab.right) { tab($0) }
+                gearButton
             }
             .padding(.trailing, 20)
         }
@@ -53,13 +55,13 @@ struct HubTabBar: View {
     }
 
     private func tab(_ t: HubTab) -> some View {
-        let selected = ui.hubTab == t
+        let selected = ui.hubTab.parent == t
         return Button { controller.select(t) } label: {
             HStack(spacing: 5) {
-                Image(systemName: t.symbol).font(.system(size: 11.5, weight: .semibold))
-                if selected { Text(label(t)).font(.ui(.small, weight: .semibold)).lineLimit(1) }
+                Image(systemName: t.symbol).font(.system(size: 12, weight: .semibold))
+                if selected { Text(t.title).font(.ui(.small, weight: .semibold)).lineLimit(1) }
             }
-            .padding(.horizontal, selected ? 10 : 8)
+            .padding(.horizontal, selected ? 11 : 9)
             .frame(height: 24)
             .background(Capsule().fill(selected ? Color.white.opacity(0.18) : Color.white.opacity(0.07)))
             .foregroundStyle(selected ? .white : .white.opacity(0.75))
@@ -70,23 +72,16 @@ struct HubTabBar: View {
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: selected)
     }
 
-    /// Timer tab shows the live countdown while a timer runs.
-    private func label(_ t: HubTab) -> String {
-        if t == .timer, let timer = ui.island?.timers.timer { return TimerStore.clock(timer.remaining()) }
-        return t.title
-    }
-
-    private var cameraButton: some View {
-        Button {
-            if ui.hubTab != .home { controller.select(.home) }
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { ui.hubCamera.toggle() }
-        } label: {
-            Image(systemName: "camera.fill").font(.system(size: 11.5, weight: .semibold))
-                .frame(width: 30, height: 24)
-                .background(Capsule().fill(ui.hubCamera ? Color.white.opacity(0.18) : Color.white.opacity(0.07)))
-                .foregroundStyle(.white.opacity(ui.hubCamera ? 1 : 0.75))
+    /// Settings page: icon only, a little apart from the tabs.
+    private var gearButton: some View {
+        let selected = ui.hubTab == .settings
+        return Button { controller.select(.settings) } label: {
+            Image(systemName: "gearshape.fill").font(.system(size: 12, weight: .semibold))
+                .frame(width: 28, height: 24)
+                .foregroundStyle(.white.opacity(selected ? 1 : 0.6))
+                .background(Circle().fill(selected ? Color.white.opacity(0.18) : .clear))
         }
-        .buttonStyle(.plain).help("camera mirror")
+        .buttonStyle(.plain).help("notch settings").padding(.leading, 4)
     }
 }
 
@@ -99,12 +94,12 @@ struct HubContent: View {
     var body: some View {
         Group {
             switch ui.hubTab {
-            case .home, .chat: HomeTab(ui: ui, services: services)
+            case .home, .chat: HomeTab(ui: ui, services: services, controller: controller)
             case .notes: NotesTab(notes: services.notes, controller: controller)
-            case .timer: TimerTab(store: ui.island!.timers)
+            case .timer: TimerTab(store: ui.island!.timers) { controller.select(.home) }
             case .snippets: SnippetsTab(snippets: services.snippets, clipboard: services.clipboard, controller: controller)
             case .tray: TrayTab(shelf: ui.island!.shelf, dropping: ui.island?.dragActive ?? false)
-            case .settings: HubSettingsTab(controller: controller)
+            case .settings: HubSettingsTab(ui: ui, controller: controller)
             }
         }
         .padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 14)
@@ -123,6 +118,7 @@ struct HubContent: View {
 private struct HomeTab: View {
     @Bindable var ui: NotchUIState
     let services: HubServices
+    let controller: NotchController
 
     var body: some View {
         HStack(spacing: 10) {
@@ -130,7 +126,12 @@ private struct HomeTab: View {
             Group {
                 if ui.hubCamera { CameraCard(camera: services.camera) { ui.hubCamera = false } }
                 else if let live = liveItem { LiveCard(item: live, hub: ui.island!) }
-                else { WeatherCard(weather: services.weather) }
+                else {
+                    VStack(spacing: 8) {
+                        WeatherCard(weather: services.weather)
+                        TimerCard(store: ui.island!.timers) { controller.select(.timer) }
+                    }
+                }
             }
             .transition(.opacity.combined(with: .scale(scale: 0.96)))
             CalendarCard(meeting: ui.island?.meeting)
@@ -196,41 +197,86 @@ private struct WeatherCard: View {
     let weather: WeatherService
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 10) {
             if let n = weather.now {
                 let d = WeatherService.describe(n.code)
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(Int(n.temp.rounded()))°C").font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit()
-                        Text("↓\(Int(n.low.rounded()))°  ↑\(Int(n.high.rounded()))°").font(.ui(.caption)).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Image(systemName: d.symbol).symbolRenderingMode(.multicolor).font(.system(size: 34))
+                Image(systemName: d.symbol).symbolRenderingMode(.multicolor).font(.system(size: 26))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("\(Int(n.temp.rounded()))°").font(.ui(.large, weight: .bold, design: .rounded)).monospacedDigit()
+                    Text(n.city.isEmpty ? d.label : "\(d.label) · \(n.city.lowercased())")
+                        .font(.ui(.caption)).foregroundStyle(Theme.dimText).lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                HStack(spacing: 6) {
-                    if !n.city.isEmpty { chip("location.fill", n.city) }
-                    chip(d.symbol, d.label)
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text("↑\(Int(n.high.rounded()))°").font(.ui(.caption, weight: .medium))
+                    Text("↓\(Int(n.low.rounded()))°").font(.ui(.caption)).foregroundStyle(Theme.dimText)
                 }
+                .monospacedDigit()
             } else {
-                Spacer()
-                Image(systemName: "cloud.sun.fill").symbolRenderingMode(.multicolor).font(.system(size: 28))
-                Text(weather.status).font(.ui(.small)).foregroundStyle(.secondary).lineLimit(3)
-                Spacer()
+                Image(systemName: "cloud.sun.fill").symbolRenderingMode(.multicolor).font(.system(size: 22))
+                Text(weather.status).font(.ui(.caption)).foregroundStyle(Theme.dimText).lineLimit(2)
+                Spacer(minLength: 0)
             }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: HubStyle.radius, style: .continuous).fill(HubStyle.card))
+    }
+}
+
+/// Home's timer card: the countdown (or stopwatch) at a glance with play/pause; tap it for presets and the stopwatch.
+private struct TimerCard: View {
+    let store: TimerStore
+    let open: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: open) {
+                HStack(spacing: 10) {
+                    Image(systemName: store.timer == nil && store.stopwatch != nil ? "stopwatch.fill" : "timer")
+                        .font(.system(size: 20, weight: .semibold)).foregroundStyle(running ? IslandColor.orange : .white)
+                        .frame(width: 26)
+                    VStack(alignment: .leading, spacing: 1) {
+                        TimelineView(.periodic(from: .now, by: 1)) { _ in
+                            Text(clock).font(.ui(.large, weight: .bold, design: .rounded)).monospacedDigit()
+                                .foregroundStyle(running ? IslandColor.orange : .white)
+                        }
+                        Text(caption).font(.ui(.caption)).foregroundStyle(Theme.dimText).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).help("open the timer")
+            Button(action: playPause) {
+                Image(systemName: running ? "pause.fill" : "play.fill").font(.system(size: 13, weight: .bold))
+                    .frame(width: 34, height: 34).background(Circle().fill(HubStyle.cardHi))
+            }
+            .buttonStyle(.plain).help(running ? "pause" : "start a 10 minute timer")
+        }
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: HubStyle.radius, style: .continuous).fill(HubStyle.card))
     }
 
-    private func chip(_ symbol: String, _ text: String) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: symbol).font(.system(size: 9.5))
-            Text(text).font(.ui(.caption, weight: .medium)).lineLimit(1)
-        }
-        .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(Capsule().fill(HubStyle.cardHi))
+    private var running: Bool { store.timer?.running ?? store.stopwatch?.running ?? false }
+
+    private var clock: String {
+        if let t = store.timer { return TimerStore.clock(t.remaining()) }
+        if let w = store.stopwatch { return TimerStore.clock(w.elapsed()) }
+        return TimerStore.clock(600)
+    }
+
+    private var caption: String {
+        if let t = store.timer { return t.running ? "timer running" : "timer paused" }
+        if let w = store.stopwatch { return w.running ? "stopwatch running" : "stopwatch paused" }
+        return "tap for presets"
+    }
+
+    private func playPause() {
+        if let t = store.timer { t.running ? store.pauseTimer() : store.resumeTimer(); return }
+        if let w = store.stopwatch { w.running ? store.stopwatchPause() : store.stopwatchStart(); return }
+        store.startTimer(seconds: 600)
     }
 }
 
@@ -268,7 +314,7 @@ private struct CalendarCard: View {
             ForEach(days, id: \.self) { d in
                 if cal.isDateInToday(d) {
                     VStack(spacing: 0) {
-                        Text({ df.dateFormat = "MMM, EEE"; return df.string(from: d) }()).font(.ui(.caption, weight: .medium))
+                        Text({ df.dateFormat = "MMM, EEE"; return df.string(from: d).lowercased() }()).font(.ui(.caption, weight: .medium))
                             .foregroundStyle(.black.opacity(0.55))
                         Text("\(cal.component(.day, from: d))").font(.system(size: 26, weight: .bold, design: .rounded)).foregroundStyle(.black)
                     }
@@ -509,6 +555,7 @@ private struct NoteEditor: View {
 
 private struct TimerTab: View {
     let store: TimerStore
+    let back: () -> Void
     @State private var stopwatchMode = false
     @State private var chosen: TimeInterval = 600
     static let presets: [TimeInterval] = [120, 600, 900, 1800, 3600, 7200]
@@ -533,12 +580,19 @@ private struct TimerTab: View {
             .background(RoundedRectangle(cornerRadius: HubStyle.radius, style: .continuous).fill(HubStyle.card))
 
             VStack(spacing: 8) {
-                HStack(spacing: 0) {
-                    segment("timer", "countdown", !stopwatchMode) { stopwatchMode = false }
-                    segment("stopwatch", "stopwatch", stopwatchMode) { stopwatchMode = true }
+                HStack(spacing: 8) {
+                    Button(action: back) {
+                        Image(systemName: "chevron.left").font(.system(size: 12, weight: .bold)).frame(width: 36, height: 36)
+                            .background(Circle().fill(HubStyle.card))
+                    }
+                    .buttonStyle(.plain).help("back to home")
+                    HStack(spacing: 0) {
+                        segment("timer", "countdown", !stopwatchMode) { stopwatchMode = false }
+                        segment("stopwatch", "stopwatch", stopwatchMode) { stopwatchMode = true }
+                    }
+                    .padding(3)
+                    .background(Capsule().fill(HubStyle.card))
                 }
-                .padding(3)
-                .background(Capsule().fill(HubStyle.card))
                 if stopwatchMode {
                     Text("the stopwatch keeps running in the notch while you work.")
                         .font(.ui(.small)).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -801,6 +855,7 @@ private struct TrayTab: View {
 // MARK: - Settings (quick)
 
 private struct HubSettingsTab: View {
+    @Bindable var ui: NotchUIState
     let controller: NotchController
 
     var body: some View {
@@ -814,7 +869,14 @@ private struct HubSettingsTab: View {
                 toggle("tray.fill", "file tray", bind(\.islandShelf))
                 toggle("cursorarrow.rays", "open on hover", bind(\.peekOnHover))
                 HStack(spacing: 8) {
-                    settingsButton("sparkles", "AI & free keys", tab: "ai")
+                    Button {
+                        controller.select(.home)
+                        withAnimation(Motion.snappy) { ui.hubCamera = true }
+                    } label: {
+                        Label("camera mirror", systemImage: "camera.fill").font(.ui(.small, weight: .semibold)).lineLimit(1)
+                            .frame(maxWidth: .infinity).frame(height: 40)
+                            .background(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous).fill(HubStyle.cardHi))
+                    }.buttonStyle(.plain)
                     settingsButton("gearshape.fill", "all settings…", tab: nil)
                 }
             }
