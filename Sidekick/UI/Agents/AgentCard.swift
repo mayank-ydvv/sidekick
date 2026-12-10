@@ -61,14 +61,14 @@ private struct AgentCardView: View {
             switch runner.status {
             case .countdown(let s):
                 HStack {
-                    Text("starting in \(s)…").font(.system(size: 12)).foregroundStyle(.secondary).contentTransition(.numericText())
+                    Text("starting in \(s)…").font(.ui(.small)).foregroundStyle(.secondary).contentTransition(.numericText())
                     Spacer()
                     Button("cancel") { runner.cancel() }.keyboardShortcut(.cancelAction)
                 }
             case .needsApproval(let what):
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("allow this?").font(.system(size: 12, weight: .semibold))
-                    Text(what).font(.system(size: 11.5, design: .monospaced)).padding(8)
+                    Text("allow this?").font(.ui(.small, weight: .semibold))
+                    Text(what).font(.ui(.small, design: .monospaced)).padding(8)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.06)))
                     HStack {
@@ -80,14 +80,14 @@ private struct AgentCardView: View {
                 }
             case .asking(let q):
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(q).font(.system(size: 12.5, weight: .medium))
+                    Text(q).font(.ui(.small, weight: .medium))
                     HStack {
                         TextField("your answer", text: $reply).textFieldStyle(.roundedBorder).onSubmit(sendReply)
                         Button("send", action: sendReply).disabled(reply.isEmpty)
                     }
                 }
             case .done(let summary), .failed(let summary):
-                Text(summary).font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+                Text(summary).font(.ui(.small)).fixedSize(horizontal: false, vertical: true)
             default:
                 EmptyView()
             }
@@ -117,7 +117,7 @@ private struct AgentCardView: View {
         HStack(alignment: .top) {
             Image(systemName: statusIcon).foregroundStyle(statusColor).font(.system(size: 14, weight: .semibold))
                 .symbolEffect(.pulse, isActive: runner.status == .running)
-            Text(runner.task).font(.system(size: 13, weight: .semibold)).lineLimit(2)
+            Text(runner.task).font(.ui(.body, weight: .semibold)).lineLimit(2)
             Spacer()
             Button(action: close) { Image(systemName: "xmark") }.buttonStyle(.borderless).accessibilityLabel("close agent card")
         }
@@ -150,14 +150,14 @@ private struct AgentCardView: View {
                             Group {
                                 switch step.state {
                                 case .running: ProgressView().controlSize(.mini)
-                                case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                                case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(.orange)
+                                case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.success)
+                                case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.warning)
                                 case .declined: Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
                                 }
                             }
                             .frame(width: 14)
                             .transition(.scale.combined(with: .opacity))
-                            Text(step.title).font(.system(size: 11.5)).lineLimit(2)
+                            Text(step.title).font(.ui(.small)).lineLimit(2)
                         }
                         .transition(.move(edge: .top).combined(with: .opacity))
                     }
@@ -166,13 +166,13 @@ private struct AgentCardView: View {
             }
             .frame(maxHeight: 150)
         } label: {
-            Text("\(runner.steps.count) step\(runner.steps.count == 1 ? "" : "s")").font(.system(size: 11)).foregroundStyle(.secondary)
+            Text("\(runner.steps.count) step\(runner.steps.count == 1 ? "" : "s")").font(.ui(.caption)).foregroundStyle(.secondary)
         }
     }
 
     private var fileList: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("files").font(.system(size: 11)).foregroundStyle(.secondary)
+            Text("files").font(.ui(.caption)).foregroundStyle(.secondary)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(runner.files, id: \.self) { url in FileTile(url: url) }
@@ -213,7 +213,7 @@ private struct FileTile: View {
                 else { Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().scaledToFit() }
             }
             .frame(width: 56, height: 56)
-            Text(url.lastPathComponent).font(.system(size: 10)).lineLimit(1).frame(width: 72)
+            Text(url.lastPathComponent).font(.ui(.caption)).lineLimit(1).frame(width: 72)
         }
         .onTapGesture { NSWorkspace.shared.open(url) }
         .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }

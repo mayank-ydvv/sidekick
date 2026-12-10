@@ -12,7 +12,7 @@ struct OnboardingView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("hey, i'm sidekick 👋").font(.system(size: 22, weight: .semibold))
+                Text("hey, i'm sidekick 👋").font(.ui(.large, weight: .semibold))
                 Text("a few quick things and we're ready. hold \(env.settings.data.pushToTalk.symbols) and talk to me anytime.")
                     .foregroundStyle(.secondary)
             }
@@ -36,11 +36,11 @@ struct OnboardingView: View {
                             .disabled(key.isEmpty || keyStatus == .checking)
                     }
                     switch keyStatus {
-                    case .ok(let what): Label("\(what) key saved", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                    case .failed(let m): Label(m, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    case .ok(let what): Label("\(what) key saved", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success)
+                    case .failed(let m): Label(m, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
                     default:
                         if env.state.hasAPIKey {
-                            Label("a key is already saved", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                            Label("a key is already saved", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success)
                         } else {
                             HStack(spacing: 14) {
                                 Link("get a free groq key (recommended)", destination: ProviderKind.groq.signupURL)
@@ -131,11 +131,11 @@ private struct PermissionRow: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: granted ? "checkmark.circle.fill" : (permission.isRequired ? "circle" : "circle.dashed"))
                 .foregroundStyle(granted ? .green : .secondary)
-                .font(.system(size: 16))
+                .font(.ui(.title))
                 .contentTransition(.symbolEffect(.replace))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(permission.title).font(.system(size: 13, weight: .semibold))
+                    Text(permission.title).font(.ui(.body, weight: .semibold))
                     if !permission.isRequired {
                         Text("optional").font(.caption2).padding(.horizontal, 5).padding(.vertical, 1)
                             .background(.quaternary, in: Capsule())
@@ -167,8 +167,8 @@ struct WhisperStatusView: View {
             }
         case .loading:
             HStack { ProgressView().controlSize(.small); Text("warming up…").foregroundStyle(.secondary) }
-        case .ready: Label("ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-        case .failed(let m): Label(m, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        case .ready: Label("ready", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success)
+        case .failed(let m): Label(m, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
         }
     }
 }

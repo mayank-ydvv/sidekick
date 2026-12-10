@@ -3,13 +3,6 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// iPhone-style colours.
-enum IslandColor {
-    static let orange = Color(red: 1.0, green: 0.62, blue: 0.04)
-    static let green = Color(red: 0.19, green: 0.82, blue: 0.35)
-    static let red = Color(red: 1.0, green: 0.27, blue: 0.23)
-    static let purple = Color(red: 0.37, green: 0.36, blue: 0.9)
-    static let blue = Color(red: 0.04, green: 0.52, blue: 1.0)
-}
 
 /// How the closed island is laid out around the camera notch.
 enum IslandLayout: Equatable {
@@ -103,21 +96,21 @@ struct IslandClosedView: View {
             case .timer(let t):
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     Text(TimerStore.clock(t.remaining())).foregroundStyle(IslandColor.orange)
-                }.font(.system(size: 13, weight: .semibold).monospacedDigit())
+                }.font(.ui(.body, weight: .semibold).monospacedDigit())
             case .stopwatch:
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     Text(TimerStore.clock(hub.timers.stopwatch?.elapsed() ?? 0)).foregroundStyle(IslandColor.orange)
-                }.font(.system(size: 13, weight: .semibold).monospacedDigit())
+                }.font(.ui(.body, weight: .semibold).monospacedDigit())
             case .call(_, let since):
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
                     Text(TimerStore.clock(ctx.date.timeIntervalSince(since))).foregroundStyle(IslandColor.green)
-                }.font(.system(size: 13, weight: .semibold).monospacedDigit())
+                }.font(.ui(.body, weight: .semibold).monospacedDigit())
             case .meeting(_, let start, _):
                 TimelineView(.periodic(from: .now, by: 15)) { ctx in
                     Text("\(max(1, Int(ceil(start.timeIntervalSince(ctx.date) / 60)))) min").foregroundStyle(IslandColor.red)
-                }.font(.system(size: 12, weight: .semibold).monospacedDigit())
+                }.font(.ui(.small, weight: .semibold).monospacedDigit())
             case .recording:
-                Text("REC").font(.system(size: 11, weight: .bold)).foregroundStyle(IslandColor.red)
+                Text("REC").font(.ui(.caption, weight: .bold)).foregroundStyle(IslandColor.red)
             }
         }
     }
@@ -132,7 +125,7 @@ struct IslandClosedView: View {
         case .charging(_, let charging):
             Image(systemName: charging ? "battery.100percent.bolt" : "battery.75percent")
                 .symbolRenderingMode(.palette).foregroundStyle(charging ? IslandColor.green : .white, .white.opacity(0.5))
-                .font(.system(size: 15))
+                .font(.ui(.title))
         case .lowBattery:
             Image(systemName: "battery.25percent").symbolRenderingMode(.palette).foregroundStyle(IslandColor.red, .white.opacity(0.5)).font(.system(size: 15))
         case .privacy(let camera, _):
@@ -147,9 +140,9 @@ struct IslandClosedView: View {
         case .volume(let v, let muted): LevelBar(level: muted ? 0 : v)
         case .brightness(let v): LevelBar(level: v)
         case .charging(let p, let charging):
-            Text("\(p)%").font(.system(size: 13, weight: .semibold).monospacedDigit()).foregroundStyle(charging ? IslandColor.green : .white)
+            Text("\(p)%").font(.ui(.body, weight: .semibold).monospacedDigit()).foregroundStyle(charging ? IslandColor.green : .white)
         case .lowBattery(let p):
-            Text("\(p)%").font(.system(size: 13, weight: .semibold).monospacedDigit()).foregroundStyle(IslandColor.red)
+            Text("\(p)%").font(.ui(.body, weight: .semibold).monospacedDigit()).foregroundStyle(IslandColor.red)
         case .privacy(let camera, _):
             Circle().fill(camera ? IslandColor.green : IslandColor.orange).frame(width: 7, height: 7)
         default: EmptyView()
@@ -162,30 +155,30 @@ struct IslandClosedView: View {
             case .bluetooth(let name, let symbol, let battery, let connected):
                 Image(systemName: symbol).font(.system(size: 17)).foregroundStyle(.white)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    Text(connected ? "Connected" : "Disconnected").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text(name).font(.ui(.body, weight: .semibold)).lineLimit(1)
+                    Text(connected ? "Connected" : "Disconnected").font(.ui(.caption)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 6)
                 if let battery {
-                    Text("\(battery)%").font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    Text("\(battery)%").font(.ui(.body, weight: .semibold).monospacedDigit())
                         .foregroundStyle(battery <= 20 ? IslandColor.red : IslandColor.green)
                 }
             case .focus(let name, let on):
                 Image(systemName: Self.focusSymbol(name)).foregroundStyle(IslandColor.purple).font(.system(size: 16))
-                Text(name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                Text(name).font(.ui(.body, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 6)
-                Text(on ? "On" : "Off").font(.system(size: 13, weight: .semibold)).foregroundStyle(on ? IslandColor.purple : .secondary)
+                Text(on ? "On" : "Off").font(.ui(.body, weight: .semibold)).foregroundStyle(on ? IslandColor.purple : .secondary)
             case .timerDone(let label):
                 Image(systemName: "timer").foregroundStyle(IslandColor.orange).font(.system(size: 16, weight: .semibold))
-                Text("Timer done").font(.system(size: 13, weight: .semibold))
-                Text(label).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                Text("Timer done").font(.ui(.body, weight: .semibold))
+                Text(label).font(.ui(.small)).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 6)
                 Button("Stop") { hub.dismissAlert() }.buttonStyle(IslandPillButton(color: IslandColor.orange))
             case .meetingNow(let title, let url):
                 Image(systemName: "calendar").foregroundStyle(IslandColor.red).font(.system(size: 16, weight: .semibold))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    Text("Starting now").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text(title).font(.ui(.body, weight: .semibold)).lineLimit(1)
+                    Text("Starting now").font(.ui(.caption)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 6)
                 if let url {
@@ -193,7 +186,7 @@ struct IslandClosedView: View {
                 }
             case .shelf(let count):
                 Image(systemName: "tray.full.fill").foregroundStyle(IslandColor.blue).font(.system(size: 15))
-                Text(count == 1 ? "1 file on the shelf" : "\(count) files on the shelf").font(.system(size: 13, weight: .semibold))
+                Text(count == 1 ? "1 file on the shelf" : "\(count) files on the shelf").font(.ui(.body, weight: .semibold))
                 Spacer(minLength: 6)
             default: EmptyView()
             }
@@ -226,7 +219,7 @@ struct IslandCardsView: View {
             if !hub.shelf.items.isEmpty || hub.dragActive { ShelfCard(shelf: hub.shelf, dropping: hub.dragActive) }
             Spacer(minLength: 0)
             Button(action: openChat) {
-                Label("Chat with Sidekick", systemImage: "bubble.left.fill").font(.system(size: 11.5, weight: .medium))
+                Label("Chat with Sidekick", systemImage: "bubble.left.fill").font(.ui(.small, weight: .medium))
             }
             .buttonStyle(.plain).foregroundStyle(.secondary)
         }
@@ -267,9 +260,9 @@ private struct MediaCard: View {
                 HStack(spacing: 12) {
                     MediaArt(track: t, size: 52, radius: 10)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(t.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                        Text(t.title).font(.ui(.title, weight: .semibold)).lineLimit(1)
                         Text(t.artist.isEmpty ? (t.album.isEmpty ? " " : t.album) : t.artist)
-                            .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                            .font(.ui(.small)).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 8)
                     if let id = t.bundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
@@ -327,7 +320,7 @@ private struct Scrubber: View {
                 .frame(height: 14)
                 Text("-" + TimerStore.clock(max(0, track.duration - pos))).frame(width: 44, alignment: .leading)
             }
-            .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+            .font(.ui(.caption, weight: .medium).monospacedDigit())
             .foregroundStyle(.secondary)
         }
     }
@@ -348,9 +341,9 @@ private struct TimerCard: View {
                 .frame(width: 30, height: 30)
             }
             VStack(alignment: .leading, spacing: 1) {
-                Text(timer.label).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                Text(timer.label).font(.ui(.small)).foregroundStyle(.secondary).lineLimit(1)
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    Text(TimerStore.clock(timer.remaining())).font(.system(size: 22, weight: .semibold).monospacedDigit())
+                    Text(TimerStore.clock(timer.remaining())).font(.ui(.large, weight: .semibold).monospacedDigit())
                         .foregroundStyle(IslandColor.orange)
                 }
             }
@@ -373,7 +366,7 @@ private struct StopwatchCard: View {
         HStack(spacing: 12) {
             Image(systemName: "stopwatch").font(.system(size: 20, weight: .semibold)).foregroundStyle(IslandColor.orange).frame(width: 30)
             TimelineView(.periodic(from: .now, by: 0.1)) { _ in
-                Text(Self.format(store.stopwatch?.elapsed() ?? 0)).font(.system(size: 22, weight: .semibold).monospacedDigit())
+                Text(Self.format(store.stopwatch?.elapsed() ?? 0)).font(.ui(.large, weight: .semibold).monospacedDigit())
                     .foregroundStyle(IslandColor.orange)
             }
             Spacer()
@@ -407,9 +400,9 @@ private struct InfoCard<Trailing: View>: View {
         HStack(spacing: 12) {
             Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(color).frame(width: 30)
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                Text(title).font(.ui(.body, weight: .semibold)).lineLimit(1)
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                    Text(subtitle(ctx.date)).font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary)
+                    Text(subtitle(ctx.date)).font(.ui(.small).monospacedDigit()).foregroundStyle(.secondary)
                 }
             }
             Spacer()
@@ -428,7 +421,7 @@ private struct ShelfCard: View {
         HStack(spacing: 10) {
             if shelf.items.isEmpty {
                 Image(systemName: "tray.and.arrow.down.fill").font(.system(size: 18)).foregroundStyle(IslandColor.blue)
-                Text("Drop files here to keep them handy").font(.system(size: 12.5, weight: .medium)).foregroundStyle(.secondary)
+                Text("Drop files here to keep them handy").font(.ui(.small, weight: .medium)).foregroundStyle(.secondary)
                 Spacer()
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -436,7 +429,7 @@ private struct ShelfCard: View {
                         ForEach(shelf.items, id: \.self) { url in
                             VStack(spacing: 3) {
                                 Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 34, height: 34)
-                                Text(url.lastPathComponent).font(.system(size: 9.5)).lineLimit(1).frame(width: 60)
+                                Text(url.lastPathComponent).font(.ui(.caption)).lineLimit(1).frame(width: 60)
                             }
                             .help(url.path)
                             .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
@@ -533,7 +526,7 @@ struct IslandPillButton: ButtonStyle {
     let color: Color
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 12, weight: .semibold))
+            .font(.ui(.small, weight: .semibold))
             .foregroundStyle(.black)
             .padding(.horizontal, 12).padding(.vertical, 4)
             .background(Capsule().fill(color.opacity(configuration.isPressed ? 0.7 : 1)))

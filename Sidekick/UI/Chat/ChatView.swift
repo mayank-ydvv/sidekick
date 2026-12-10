@@ -16,20 +16,6 @@ enum MarkdownCache {
 }
 
 /// Palette for the notch chat.
-enum Palette {
-    static let panel = Color(red: 0.09, green: 0.09, blue: 0.09)
-    static let sidebar = Color(red: 0.11, green: 0.11, blue: 0.11)
-    static let field = Color.white.opacity(0.08)
-    static let userBubbleTop = Color(red: 0.76, green: 0.85, blue: 1.0)
-    static let userBubbleBottom = Color(red: 0.62, green: 0.76, blue: 1.0)
-    static let userText = Color(red: 0.07, green: 0.11, blue: 0.2)
-    static let replyBubble = Color(red: 0.17, green: 0.17, blue: 0.18)
-    static let selected = LinearGradient(colors: [Color(red: 0.74, green: 0.84, blue: 1.0), Color(red: 0.6, green: 0.75, blue: 1.0)],
-                                         startPoint: .top, endPoint: .bottom)
-    static let talkPill = LinearGradient(colors: [Color(red: 0.72, green: 0.83, blue: 1.0), Color(red: 0.45, green: 0.62, blue: 0.98)],
-                                         startPoint: .top, endPoint: .bottom)
-    static let unread = Color(red: 0.2, green: 0.5, blue: 1.0)
-}
 
 /// The notch chat: collapsible sidebar + messages + input bar.
 struct ChatView: View {
@@ -145,11 +131,11 @@ struct ConversationRow<Avatar: View>: View {
                 HStack(spacing: 6) {
                     Text(name).font(.system(size: compact ? 13 : 14, weight: .semibold)).lineLimit(1)
                     if badge > 0 {
-                        Text("\(badge)").font(.system(size: 11, weight: .bold)).padding(.horizontal, 6).padding(.vertical, 1)
+                        Text("\(badge)").font(.ui(.caption, weight: .bold)).padding(.horizontal, 6).padding(.vertical, 1)
                             .background(Capsule().fill(selected ? Color.black.opacity(0.12) : Color.white.opacity(0.12)))
                     }
                     Spacer(minLength: 4)
-                    Text(time).font(.system(size: 11.5)).foregroundStyle(selected ? Palette.userText.opacity(0.7) : .secondary).lineLimit(1)
+                    Text(time).font(.ui(.small)).foregroundStyle(selected ? Palette.userText.opacity(0.7) : .secondary).lineLimit(1)
                 }
                 Text(preview.isEmpty ? " " : preview).font(.system(size: compact ? 12 : 12.5))
                     .foregroundStyle(selected ? Palette.userText.opacity(0.75) : .secondary).lineLimit(1)
@@ -193,7 +179,7 @@ private struct Sidebar: View {
                     .buttonStyle(.borderless).accessibilityLabel("hide sidebar")
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.system(size: 12))
-                    TextField("Search", text: $store.searchText).textFieldStyle(.plain).font(.system(size: 13)).focused(searchFocused)
+                    TextField("Search", text: $store.searchText).textFieldStyle(.plain).font(.ui(.body)).focused(searchFocused)
                 }
                 .padding(.horizontal, 10).padding(.vertical, 7)
                 .background(RoundedRectangle(cornerRadius: 9).fill(Palette.field))
@@ -211,14 +197,14 @@ private struct Sidebar: View {
                         ForEach(ctx.buddies.buddies.filter { !$0.archived || ctx.store.showArchived }) { b in buddyRow(b) }
                     }
                     ForEach(ctx.store.grouped, id: \.0) { section, items in
-                        Text(section.rawValue).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.secondary)
+                        Text(section.rawValue).font(.ui(.caption, weight: .semibold)).foregroundStyle(.secondary)
                             .padding(.top, 8).padding(.leading, 26)
                         ForEach(items) { c in row(c) }
                     }
                     if !ctx.wiki.topics.isEmpty {
-                        Text("notes").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.secondary).padding(.top, 8).padding(.leading, 26)
+                        Text("notes").font(.ui(.caption, weight: .semibold)).foregroundStyle(.secondary).padding(.top, 8).padding(.leading, 26)
                         ForEach(ctx.wiki.topics.filter { ctx.store.searchText.isEmpty || $0.localizedCaseInsensitiveContains(ctx.store.searchText) }, id: \.self) { t in
-                            Label(t, systemImage: "doc.text").font(.system(size: 12.5)).lineLimit(1)
+                            Label(t, systemImage: "doc.text").font(.ui(.small)).lineLimit(1)
                                 .padding(.horizontal, 10).padding(.vertical, 6).padding(.leading, 16)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .background(RoundedRectangle(cornerRadius: 10).fill(ctx.ui.viewingNote == t ? Color.white.opacity(0.1) : .clear))
@@ -232,14 +218,14 @@ private struct Sidebar: View {
             }
             .scrollIndicators(.never)
 
-            Toggle("show archived", isOn: $store.showArchived).toggleStyle(.checkbox).font(.system(size: 11)).foregroundStyle(.secondary)
+            Toggle("show archived", isOn: $store.showArchived).toggleStyle(.checkbox).font(.ui(.caption)).foregroundStyle(.secondary)
                 .padding(.horizontal, 16)
             Divider().opacity(0.3)
             HStack(spacing: 10) {
                 let name = ctx.memory.userName ?? "you"
-                Text(String(name.prefix(1)).uppercased()).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                Text(String(name.prefix(1)).uppercased()).font(.ui(.title, weight: .semibold)).foregroundStyle(.white)
                     .frame(width: 32, height: 32).background(Circle().fill(Color(red: 0.5, green: 0.34, blue: 0.76)))
-                Text(name.uppercased()).font(.system(size: 13, weight: .bold)).lineLimit(1)
+                Text(name.uppercased()).font(.ui(.body, weight: .bold)).lineLimit(1)
                 Spacer()
                 Button { ctx.openSettings() } label: { Image(systemName: "gearshape.fill") }
                     .buttonStyle(.borderless).accessibilityLabel("settings")
@@ -347,10 +333,10 @@ private struct Header: View {
                 ConversationAvatar(ctx: ctx, conversation: ctx.store.selected, size: 34)
                 if editingTitle, let c = ctx.store.selected {
                     TextField("title", text: $title, onCommit: { ctx.store.rename(c, to: title); editingTitle = false })
-                        .textFieldStyle(.plain).font(.system(size: 13, weight: .semibold)).multilineTextAlignment(.center).frame(width: 200)
+                        .textFieldStyle(.plain).font(.ui(.body, weight: .semibold)).multilineTextAlignment(.center).frame(width: 200)
                 } else {
                     HStack(spacing: 3) {
-                        Text(ctx.store.selected?.title ?? "Sidekick").font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                        Text(ctx.store.selected?.title ?? "Sidekick").font(.ui(.body, weight: .semibold)).lineLimit(1)
                         Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
                     }
                     .padding(.horizontal, 10).padding(.vertical, 4)
@@ -393,10 +379,10 @@ private struct MessageList: View {
                             StreamingRow(streaming: s).id("streaming")
                         }
                         if let n = ctx.store.modelNote, ctx.store.streaming == nil {
-                            Text(n).font(.system(size: 11)).foregroundStyle(.secondary).padding(.leading, 6)
+                            Text(n).font(.ui(.caption)).foregroundStyle(.secondary).padding(.leading, 6)
                         }
                         if let e = ctx.store.errorText {
-                            Label(e, systemImage: "exclamationmark.triangle").font(.system(size: 12)).foregroundStyle(.orange)
+                            Label(e, systemImage: "exclamationmark.triangle").font(.ui(.small)).foregroundStyle(Theme.warning)
                         }
                         Color.clear.frame(height: 1).id("bottom")
                             .background(GeometryReader { g in
@@ -431,7 +417,7 @@ private struct MessageList: View {
                         pulse = true
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { pulse = false }
                     } label: {
-                        Label("jump to latest", systemImage: "arrow.down").font(.system(size: 11, weight: .medium))
+                        Label("jump to latest", systemImage: "arrow.down").font(.ui(.caption, weight: .medium))
                             .padding(.horizontal, 10).padding(.vertical, 5)
                             .background(Capsule().fill(Color.white.opacity(0.14)))
                             .overlay(Capsule().strokeBorder(Color.white.opacity(pulse ? 0.6 : 0.15), lineWidth: pulse ? 2 : 1).scaleEffect(pulse ? 1.15 : 1))
@@ -457,7 +443,7 @@ private struct EmptyState: View {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                 ForEach(Suggestions.forApp(app?.bundleIdentifier, name: app?.localizedName), id: \.self) { s in
                     Button { ctx.store.send(s, includeScreen: s.contains("screen") || s.contains("this")) } label: {
-                        Text(s).font(.system(size: 12.5)).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(s).font(.ui(.small)).frame(maxWidth: .infinity, alignment: .leading)
                             .padding(12)
                             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.replyBubble))
                     }
@@ -490,7 +476,7 @@ private struct StreamingRow: View {
             if streaming.text.isEmpty {
                 TypingDots()
                 TimelineView(.periodic(from: .now, by: 1)) { t in
-                    Text("thinking · \(Int(t.date.timeIntervalSince(started)))s").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("thinking · \(Int(t.date.timeIntervalSince(started)))s").font(.ui(.caption)).foregroundStyle(.secondary)
                 }
             } else {
                 ReplyBubble {
@@ -536,7 +522,7 @@ private struct MessageRow: View {
             if message.role == "user" {
                 if editing {
                     VStack(alignment: .trailing) {
-                        TextEditor(text: $editText).font(.system(size: 13.5)).frame(minHeight: 60, maxHeight: 160)
+                        TextEditor(text: $editText).font(.ui(.body)).frame(minHeight: 60, maxHeight: 160)
                             .scrollContentBackground(.hidden)
                             .padding(6).background(RoundedRectangle(cornerRadius: 12).fill(Palette.field))
                         HStack {
@@ -546,7 +532,7 @@ private struct MessageRow: View {
                     }
                 } else {
                     Text(message.text)
-                        .font(.system(size: 14))
+                        .font(.ui(.title))
                         .foregroundStyle(Palette.userText)
                         .textSelection(.enabled)
                         .padding(.horizontal, 14).padding(.vertical, 9)
@@ -596,7 +582,7 @@ private struct MessageRow: View {
                 }.accessibilityLabel("bad reply")
             }
         }
-        .font(.system(size: 11))
+        .font(.ui(.caption))
         .buttonStyle(.borderless)
         .foregroundStyle(.secondary)
     }
@@ -623,7 +609,7 @@ struct InputBar: View {
                         ForEach(attachments) { a in
                             HStack(spacing: 4) {
                                 Image(systemName: a.isImage ? "photo" : "doc").font(.system(size: 10))
-                                Text(a.name).font(.system(size: 11)).lineLimit(1)
+                                Text(a.name).font(.ui(.caption)).lineLimit(1)
                                 Button { attachments.removeAll { $0.id == a.id } } label: { Image(systemName: "xmark.circle.fill") }
                                     .buttonStyle(.borderless).accessibilityLabel("remove \(a.name)")
                             }
@@ -677,12 +663,12 @@ struct InputBar: View {
             VStack(spacing: 4) {
                 HoldToTalkPill(ctx: ctx, recording: $recording)
                 Text(recording ? "Release to send" : "or hold \(ctx.settings.data.pushToTalk.symbols) anywhere")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .font(.ui(.caption)).foregroundStyle(.secondary)
             }
             Button { withAnimation(Motion.snappy) { typing = true }; focused = true } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "keyboard").font(.system(size: 12))
-                    Text("Type…").font(.system(size: 13.5))
+                    Text("Type…").font(.ui(.body))
                     Spacer(minLength: 0)
                 }
                 .foregroundStyle(.secondary)
@@ -721,7 +707,7 @@ struct InputBar: View {
                 }
                 TextField(compact ? "ask anything…" : "Message \(ctx.store.selected?.title ?? "Sidekick")…", text: $store.draft, axis: .vertical)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 14))
+                    .font(.ui(.title))
                     .lineLimit(1...(compact ? 1 : 8))
                     .focused($focused)
                     .onKeyPress(.return, phases: .down) { press in
@@ -803,7 +789,7 @@ private struct HoldToTalkPill: View {
             Image(systemName: recording ? "waveform" : "mic.fill").font(.system(size: 14, weight: .semibold))
                 .contentTransition(.symbolEffect(.replace))
             Text(recording ? "Listening…" : "Hold \(ctx.settings.data.pushToTalk.titled) to talk")
-                .font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                .font(.ui(.title, weight: .semibold)).lineLimit(1)
         }
         .foregroundStyle(Palette.userText)
         .padding(.horizontal, 22).frame(height: 44)
@@ -874,7 +860,7 @@ struct PressableStyle: ButtonStyle {
     @State private var hover = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 12.5))
+            .font(.ui(.small))
             .padding(.horizontal, plain ? 0 : 8).padding(.vertical, plain ? 0 : 6)
             .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(plain ? 0 : (hover ? 0.1 : 0.06))))
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
@@ -955,7 +941,7 @@ private struct SuggestionCards: View {
             HStack(spacing: 8) {
                 ForEach(ctx.suggester.cards) { c in
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(c.title).font(.system(size: 11.5, weight: .semibold)).lineLimit(1)
+                        Text(c.title).font(.ui(.small, weight: .semibold)).lineLimit(1)
                         HStack(spacing: 6) {
                             Button("approve") { ctx.suggester.dismiss(c); ctx.runTask(c.task) }
                             Button("adjust") {
@@ -965,7 +951,7 @@ private struct SuggestionCards: View {
                             }
                             Button("dismiss") { withAnimation(Motion.snappy) { ctx.suggester.dismiss(c) } }
                         }
-                        .font(.system(size: 10.5)).buttonStyle(.borderless)
+                        .font(.ui(.caption)).buttonStyle(.borderless)
                     }
                     .padding(8)
                     .frame(width: 190, alignment: .leading)
@@ -987,10 +973,10 @@ private struct NoteView: View {
             HStack {
                 Button { withAnimation(Motion.snappy) { ctx.ui.viewingNote = nil } } label: { Image(systemName: "chevron.left") }
                     .buttonStyle(.borderless).accessibilityLabel("back to chat")
-                Text(topic).font(.system(size: 13, weight: .semibold))
+                Text(topic).font(.ui(.body, weight: .semibold))
                 Spacer()
                 Button("show in finder") { NSWorkspace.shared.activateFileViewerSelecting([ctx.wiki.url(for: topic)]) }
-                    .buttonStyle(.borderless).font(.system(size: 11))
+                    .buttonStyle(.borderless).font(.ui(.caption))
             }
             .padding(.horizontal, 18).padding(.vertical, 12)
             ScrollView {

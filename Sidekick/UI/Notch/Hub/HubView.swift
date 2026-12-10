@@ -29,7 +29,7 @@ enum HubStyle {
     static let card = Color.white.opacity(0.075)
     static let cardHi = Color.white.opacity(0.12)
     static let stroke = Color.white.opacity(0.06)
-    static let radius: CGFloat = 18
+    static let radius: CGFloat = Theme.Radius.card
     static let size = CGSize(width: 760, height: 200)   // below the notch band
 }
 
@@ -57,7 +57,7 @@ struct HubTabBar: View {
         return Button { controller.select(t) } label: {
             HStack(spacing: 5) {
                 Image(systemName: t.symbol).font(.system(size: 11.5, weight: .semibold))
-                if selected { Text(label(t)).font(.system(size: 11.5, weight: .semibold)).lineLimit(1) }
+                if selected { Text(label(t)).font(.ui(.small, weight: .semibold)).lineLimit(1) }
             }
             .padding(.horizontal, selected ? 10 : 8)
             .frame(height: 24)
@@ -155,15 +155,15 @@ private struct MusicCard: View {
                 MediaArt(track: np.track, size: 46, radius: 10)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(np.track?.artist.isEmpty == false ? np.track!.artist : (np.track == nil ? "Nothing playing" : " "))
-                        .font(.system(size: 10.5)).foregroundStyle(.black.opacity(0.5)).lineLimit(1)
+                        .font(.ui(.caption)).foregroundStyle(.black.opacity(0.5)).lineLimit(1)
                     Text(np.track?.title ?? "Play music or a video")
-                        .font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.black).lineLimit(2)
+                        .font(.ui(.small, weight: .semibold)).foregroundStyle(.black).lineLimit(2)
                 }
                 Spacer(minLength: 0)
             }
             .padding(10)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white))
+            .background(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous).fill(.white))
             .contentShape(Rectangle())
             .onTapGesture(count: 2) { np.openSourceApp() }
             HStack(spacing: 8) {
@@ -202,7 +202,7 @@ private struct WeatherCard: View {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(Int(n.temp.rounded()))°C").font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit()
-                        Text("↓\(Int(n.low.rounded()))°  ↑\(Int(n.high.rounded()))°").font(.system(size: 11)).foregroundStyle(.secondary)
+                        Text("↓\(Int(n.low.rounded()))°  ↑\(Int(n.high.rounded()))°").font(.ui(.caption)).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Image(systemName: d.symbol).symbolRenderingMode(.multicolor).font(.system(size: 34))
@@ -215,7 +215,7 @@ private struct WeatherCard: View {
             } else {
                 Spacer()
                 Image(systemName: "cloud.sun.fill").symbolRenderingMode(.multicolor).font(.system(size: 28))
-                Text(weather.status).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(3)
+                Text(weather.status).font(.ui(.small)).foregroundStyle(.secondary).lineLimit(3)
                 Spacer()
             }
         }
@@ -227,7 +227,7 @@ private struct WeatherCard: View {
     private func chip(_ symbol: String, _ text: String) -> some View {
         HStack(spacing: 4) {
             Image(systemName: symbol).font(.system(size: 9.5))
-            Text(text).font(.system(size: 11, weight: .medium)).lineLimit(1)
+            Text(text).font(.ui(.caption, weight: .medium)).lineLimit(1)
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
         .background(Capsule().fill(HubStyle.cardHi))
@@ -268,34 +268,34 @@ private struct CalendarCard: View {
             ForEach(days, id: \.self) { d in
                 if cal.isDateInToday(d) {
                     VStack(spacing: 0) {
-                        Text({ df.dateFormat = "MMM, EEE"; return df.string(from: d) }()).font(.system(size: 9.5, weight: .medium))
+                        Text({ df.dateFormat = "MMM, EEE"; return df.string(from: d) }()).font(.ui(.caption, weight: .medium))
                             .foregroundStyle(.black.opacity(0.55))
                         Text("\(cal.component(.day, from: d))").font(.system(size: 26, weight: .bold, design: .rounded)).foregroundStyle(.black)
                     }
                     .frame(width: 64, height: 62)
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white))
+                    .background(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous).fill(.white))
                 } else {
-                    Text("\(cal.component(.day, from: d))").font(.system(size: 11.5, weight: .medium)).foregroundStyle(.secondary)
+                    Text("\(cal.component(.day, from: d))").font(.ui(.small, weight: .medium)).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
                 }
             }
         }
         .frame(maxHeight: .infinity)
         .padding(.horizontal, 2)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.black.opacity(0.25)))
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous).fill(Color.black.opacity(0.25)))
     }
 
     @ViewBuilder private var eventPill: some View {
         HStack(spacing: 6) {
             Image(systemName: "calendar").font(.system(size: 11))
             VStack(alignment: .leading, spacing: 0) {
-                Text(meeting?.title ?? next?.title ?? "No more events today").font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                Text(meeting?.title ?? next?.title ?? "No more events today").font(.ui(.caption, weight: .semibold)).lineLimit(1)
                 if let m = meeting {
                     TimelineView(.periodic(from: .now, by: 15)) { ctx in
-                        Text("in \(max(1, Int(ceil(m.start.timeIntervalSince(ctx.date) / 60)))) min").font(.system(size: 9.5)).foregroundStyle(.secondary)
+                        Text("in \(max(1, Int(ceil(m.start.timeIntervalSince(ctx.date) / 60)))) min").font(.ui(.caption)).foregroundStyle(.secondary)
                     }
                 } else if let t = next?.time {
-                    Text(t).font(.system(size: 9.5)).foregroundStyle(.secondary)
+                    Text(t).font(.ui(.caption)).foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 0)
@@ -329,14 +329,14 @@ private struct LiveCard: View {
             switch item {
             case .call(let app, let since):
                 Image(systemName: "phone.fill").font(.system(size: 22)).foregroundStyle(IslandColor.green)
-                Text("\(app) call").font(.system(size: 14, weight: .semibold))
+                Text("\(app) call").font(.ui(.title, weight: .semibold))
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
                     Text(TimerStore.clock(ctx.date.timeIntervalSince(since))).font(.system(size: 26, weight: .bold, design: .rounded))
                         .monospacedDigit().foregroundStyle(IslandColor.green)
                 }
             case .recording:
                 Image(systemName: "record.circle").font(.system(size: 22)).foregroundStyle(IslandColor.red)
-                Text("Screen recording").font(.system(size: 14, weight: .semibold))
+                Text("Screen recording").font(.ui(.title, weight: .semibold))
                 Button("Stop recording") { Task { await TextInserter.keystroke(53, [.maskCommand, .maskControl]) } }
                     .buttonStyle(IslandPillButton(color: IslandColor.red))
             default: EmptyView()
@@ -415,7 +415,7 @@ private struct NotesTab: View {
                         VStack(spacing: 6) {
                             Image(systemName: "note.text").font(.system(size: 26)).foregroundStyle(.secondary)
                             Text(search.isEmpty ? "No notes yet — press + to write one" : "No notes match “\(search)”")
-                                .font(.system(size: 12)).foregroundStyle(.secondary)
+                                .font(.ui(.small)).foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity).padding(.top, 40)
                     }
@@ -424,19 +424,19 @@ private struct NotesTab: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack(spacing: 6) {
                                     Image(systemName: "doc.text.fill").font(.system(size: 11))
-                                    Text(n.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
+                                    Text(n.title).font(.ui(.small, weight: .semibold)).lineLimit(1)
                                     Spacer(minLength: 0)
                                     Menu {
                                         Button("Delete", role: .destructive) { notes.remove(n) }
                                     } label: { Image(systemName: "ellipsis") }
                                         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                                 }
-                                Text(n.body.isEmpty ? "Empty note" : n.body).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
+                                Text(n.body.isEmpty ? "Empty note" : n.body).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(2)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .padding(10)
                             .frame(height: 70, alignment: .top)
-                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(HubStyle.card))
+                            .background(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous).fill(HubStyle.card))
                             .contentShape(Rectangle())
                             .onTapGesture { editing = n }
                         }
@@ -445,7 +445,7 @@ private struct NotesTab: View {
                 }
                 HStack(spacing: 2) {
                     if searching {
-                        TextField("Search notes", text: $search).textFieldStyle(.plain).font(.system(size: 12)).frame(width: 140)
+                        TextField("Search notes", text: $search).textFieldStyle(.plain).font(.ui(.small)).frame(width: 140)
                             .padding(.leading, 10)
                             .onAppear { controller.makeKeyForTyping() }
                     }
@@ -481,7 +481,7 @@ private struct NoteEditor: View {
                     Image(systemName: "chevron.left").font(.system(size: 12, weight: .bold)).frame(width: 28, height: 26)
                         .background(Capsule().fill(HubStyle.cardHi))
                 }.buttonStyle(.plain)
-                TextField("Title", text: $note.title).textFieldStyle(.plain).font(.system(size: 14, weight: .semibold))
+                TextField("Title", text: $note.title).textFieldStyle(.plain).font(.ui(.title, weight: .semibold))
                 Spacer()
                 Button(role: .destructive) { notes.remove(note); done() } label: {
                     Image(systemName: "trash").font(.system(size: 12)).frame(width: 28, height: 26)
@@ -489,9 +489,9 @@ private struct NoteEditor: View {
                 }.buttonStyle(.plain)
             }
             TextEditor(text: $note.body)
-                .font(.system(size: 12.5)).scrollContentBackground(.hidden)
+                .font(.ui(.small)).scrollContentBackground(.hidden)
                 .padding(8)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(HubStyle.card))
+                .background(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous).fill(HubStyle.card))
         }
         .onAppear { controller.makeKeyForTyping() }
         .onChange(of: note) { _, n in notes.update(n) }
@@ -541,16 +541,16 @@ private struct TimerTab: View {
                 .background(Capsule().fill(HubStyle.card))
                 if stopwatchMode {
                     Text("The stopwatch keeps running in the notch while you work.")
-                        .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        .font(.ui(.small)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(HubStyle.card))
+                        .background(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous).fill(HubStyle.card))
                 } else {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                         ForEach(Self.presets, id: \.self) { p in
                             Button { chosen = p; store.startTimer(seconds: p) } label: {
-                                Text(TimerStore.clock(p)).font(.system(size: 15, weight: .bold, design: .rounded)).monospacedDigit()
+                                Text(TimerStore.clock(p)).font(.ui(.title, weight: .bold, design: .rounded)).monospacedDigit()
                                     .frame(maxWidth: .infinity).frame(height: 48)
-                                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .background(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
                                         .fill(chosen == p && store.timer != nil ? HubStyle.cardHi : HubStyle.card))
                             }.buttonStyle(.plain)
                         }
@@ -590,7 +590,7 @@ private struct TimerTab: View {
 
     private func segment(_ s: String, _ t: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(t, systemImage: s).font(.system(size: 12, weight: .semibold))
+            Label(t, systemImage: s).font(.ui(.small, weight: .semibold))
                 .frame(maxWidth: .infinity).frame(height: 30)
                 .background(Capsule().fill(on ? HubStyle.cardHi : .clear))
                 .foregroundStyle(on ? .white : .secondary)
@@ -625,7 +625,7 @@ private struct SnippetsTab: View {
         }
         .overlay(alignment: .top) {
             if let copied {
-                Label(copied, systemImage: "checkmark.circle.fill").font(.system(size: 11.5, weight: .semibold))
+                Label(copied, systemImage: "checkmark.circle.fill").font(.ui(.small, weight: .semibold))
                     .padding(.horizontal, 12).padding(.vertical, 6)
                     .background(Capsule().fill(.white)).foregroundStyle(.black)
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -637,22 +637,22 @@ private struct SnippetsTab: View {
         ScrollView(showsIndicators: false) {
             if snippets.items.isEmpty {
                 Text("Save text you paste often — your address, links, IDs — and copy it with one click.")
-                    .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.top, 40).padding(.horizontal, 30)
+                    .font(.ui(.small)).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.top, 40).padding(.horizontal, 30)
             }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 ForEach(snippets.items) { s in
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 6) {
                             Image(systemName: s.symbol).font(.system(size: 11))
-                            Text(s.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
+                            Text(s.title).font(.ui(.small, weight: .semibold)).lineLimit(1)
                             Spacer(minLength: 0)
                             Menu { Button("Delete", role: .destructive) { snippets.remove(s) } } label: { Image(systemName: "ellipsis") }
                                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                         }
-                        Text(s.text).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(s.text).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1)
                     }
                     .padding(10)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(HubStyle.card))
+                    .background(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous).fill(HubStyle.card))
                     .contentShape(Rectangle())
                     .onTapGesture { snippets.copy(s); flash("Copied \(s.title)") }
                 }
@@ -663,10 +663,10 @@ private struct SnippetsTab: View {
 
     private var addForm: some View {
         VStack(spacing: 8) {
-            TextField("Name (e.g. Home address)", text: $newTitle).textFieldStyle(.plain).font(.system(size: 13, weight: .semibold))
-                .padding(8).background(RoundedRectangle(cornerRadius: 10).fill(HubStyle.card))
-            TextField("Text to copy", text: $newText, axis: .vertical).textFieldStyle(.plain).font(.system(size: 12)).lineLimit(3...4)
-                .padding(8).background(RoundedRectangle(cornerRadius: 10).fill(HubStyle.card))
+            TextField("Name (e.g. Home address)", text: $newTitle).textFieldStyle(.plain).font(.ui(.body, weight: .semibold))
+                .padding(8).background(RoundedRectangle(cornerRadius: Theme.Radius.small).fill(HubStyle.card))
+            TextField("Text to copy", text: $newText, axis: .vertical).textFieldStyle(.plain).font(.ui(.small)).lineLimit(3...4)
+                .padding(8).background(RoundedRectangle(cornerRadius: Theme.Radius.small).fill(HubStyle.card))
             HStack {
                 Button("Cancel") { adding = false; newTitle = ""; newText = "" }.buttonStyle(.plain).foregroundStyle(.secondary)
                 Spacer()
@@ -680,23 +680,23 @@ private struct SnippetsTab: View {
     private var history: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Label("Clipboard", systemImage: "list.clipboard").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
+                Label("Clipboard", systemImage: "list.clipboard").font(.ui(.small, weight: .semibold)).foregroundStyle(.secondary)
                 Spacer()
                 if !clipboard.items.isEmpty {
-                    Button("Clear") { clipboard.clear() }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary)
+                    Button("Clear") { clipboard.clear() }.buttonStyle(.plain).font(.ui(.caption)).foregroundStyle(.secondary)
                 }
             }
             ScrollView(showsIndicators: false) {
                 if clipboard.items.isEmpty {
                     Text("Things you copy show up here (cleared when Sidekick quits; passwords are never kept).")
-                        .font(.system(size: 11)).foregroundStyle(.secondary).padding(.top, 20)
+                        .font(.ui(.caption)).foregroundStyle(.secondary).padding(.top, 20)
                 }
                 VStack(spacing: 6) {
                     ForEach(clipboard.items) { item in
-                        Text(item.text.replacingOccurrences(of: "\n", with: " ")).font(.system(size: 11.5)).lineLimit(1)
+                        Text(item.text.replacingOccurrences(of: "\n", with: " ")).font(.ui(.small)).lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 10).padding(.vertical, 8)
-                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(HubStyle.card))
+                            .background(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous).fill(HubStyle.card))
                             .contentShape(Rectangle())
                             .onTapGesture { clipboard.copy(item); flash("Copied") }
                             .contextMenu {
@@ -732,9 +732,9 @@ private struct TrayTab: View {
                         .foregroundStyle(.white).frame(width: 58, height: 58)
                         .background(Circle().fill(LinearGradient(colors: [Color(red: 0.2, green: 0.6, blue: 1), Color(red: 0.0, green: 0.4, blue: 0.95)],
                                                                  startPoint: .top, endPoint: .bottom)))
-                    Text("AirDrop").font(.system(size: 13, weight: .semibold))
+                    Text("AirDrop").font(.ui(.body, weight: .semibold))
                     Text(shelf.items.isEmpty ? "Add files first" : "Send \(shelf.items.count) file\(shelf.items.count == 1 ? "" : "s")")
-                        .font(.system(size: 10.5)).foregroundStyle(.secondary)
+                        .font(.ui(.caption)).foregroundStyle(.secondary)
                 }
                 .frame(width: 170).frame(maxHeight: .infinity)
                 .background(RoundedRectangle(cornerRadius: HubStyle.radius, style: .continuous).fill(HubStyle.card))
@@ -745,11 +745,11 @@ private struct TrayTab: View {
                 if shelf.items.isEmpty {
                     VStack(spacing: 6) {
                         Image(systemName: "tray.fill").font(.system(size: 20))
-                        Text("Files Tray").font(.system(size: 13, weight: .semibold))
+                        Text("Files Tray").font(.ui(.body, weight: .semibold))
                         HStack(spacing: 3) {
                             Text("Drag and drop files or").foregroundStyle(.secondary)
                             Button("Upload") { pick() }.buttonStyle(.plain).underline().foregroundStyle(IslandColor.blue)
-                        }.font(.system(size: 11))
+                        }.font(.ui(.caption))
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -758,7 +758,7 @@ private struct TrayTab: View {
                             ForEach(shelf.items, id: \.self) { url in
                                 VStack(spacing: 4) {
                                     Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 48, height: 48)
-                                    Text(url.lastPathComponent).font(.system(size: 10)).lineLimit(2).multilineTextAlignment(.center).frame(width: 74)
+                                    Text(url.lastPathComponent).font(.ui(.caption)).lineLimit(2).multilineTextAlignment(.center).frame(width: 74)
                                 }
                                 .help(url.path)
                                 .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
@@ -776,7 +776,7 @@ private struct TrayTab: View {
                             Button { pick() } label: { Image(systemName: "plus") }.buttonStyle(.plain).help("Add files")
                             Button { shelf.clear() } label: { Image(systemName: "xmark") }.buttonStyle(.plain).help("Clear tray")
                         }
-                        .font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary).padding(10)
+                        .font(.ui(.caption, weight: .bold)).foregroundStyle(.secondary).padding(10)
                     }
                 }
             }
@@ -823,9 +823,9 @@ private struct HubSettingsTab: View {
 
     private func settingsButton(_ symbol: String, _ title: String, tab: String?) -> some View {
         Button { controller.openSettings?(tab) } label: {
-            Label(title, systemImage: symbol).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+            Label(title, systemImage: symbol).font(.ui(.small, weight: .semibold)).lineLimit(1)
                 .frame(maxWidth: .infinity).frame(height: 40)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(HubStyle.cardHi))
+                .background(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous).fill(HubStyle.cardHi))
         }.buttonStyle(.plain)
     }
 
@@ -837,12 +837,12 @@ private struct HubSettingsTab: View {
     private func toggle(_ symbol: String, _ title: String, _ binding: Binding<Bool>?) -> some View {
         HStack(spacing: 10) {
             Image(systemName: symbol).font(.system(size: 12)).frame(width: 18)
-            Text(title).font(.system(size: 12, weight: .medium))
+            Text(title).font(.ui(.small, weight: .medium))
             Spacer()
             if let binding { Toggle("", isOn: binding).toggleStyle(.switch).controlSize(.small).labelsHidden() }
         }
         .padding(.horizontal, 12)
         .frame(height: 40)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(HubStyle.card))
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous).fill(HubStyle.card))
     }
 }

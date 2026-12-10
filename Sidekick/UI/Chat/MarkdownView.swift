@@ -25,13 +25,13 @@ private struct BlockView: View {
                 .font(.system(size: level == 1 ? 19 : level == 2 ? 16 : 14, weight: .semibold))
                 .padding(.top, 4)
         case .paragraph(let t):
-            Text(inline(t)).font(.system(size: 13.5)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+            Text(inline(t)).font(.ui(.body)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
         case .bullet(let items):
             VStack(alignment: .leading, spacing: 5) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("•").foregroundStyle(.secondary)
-                        Text(inline(item)).font(.system(size: 13.5)).fixedSize(horizontal: false, vertical: true)
+                        Text(inline(item)).font(.ui(.body)).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -40,14 +40,14 @@ private struct BlockView: View {
                 ForEach(Array(items.enumerated()), id: \.offset) { i, item in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("\(start + i).").foregroundStyle(.secondary).monospacedDigit()
-                        Text(inline(item)).font(.system(size: 13.5)).fixedSize(horizontal: false, vertical: true)
+                        Text(inline(item)).font(.ui(.body)).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
         case .quote(let t):
             HStack(spacing: 10) {
                 RoundedRectangle(cornerRadius: 1.5).fill(.secondary.opacity(0.5)).frame(width: 3)
-                Text(inline(t)).font(.system(size: 13.5)).foregroundStyle(.secondary)
+                Text(inline(t)).font(.ui(.body)).foregroundStyle(.secondary)
             }
         case .code(let lang, let code, _):
             CodeBlockView(language: lang, code: code)
@@ -71,7 +71,7 @@ struct CodeBlockView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(language ?? "code").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+                Text(language ?? "code").font(.ui(.caption, weight: .medium)).foregroundStyle(.secondary)
                 Spacer()
                 Button {
                     NSPasteboard.general.clearContents()
@@ -80,7 +80,7 @@ struct CodeBlockView: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { withAnimation(Motion.snappy) { copied = false } }
                 } label: {
                     Label(copied ? "copied" : "copy", systemImage: copied ? "checkmark" : "doc.on.doc")
-                        .font(.system(size: 11))
+                        .font(.ui(.caption))
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(.borderless)
@@ -90,7 +90,7 @@ struct CodeBlockView: View {
             .background(Color.white.opacity(0.06))
             ScrollView(.horizontal, showsIndicators: false) {
                 Text(highlighted)
-                    .font(.system(size: 12.5, design: .monospaced))
+                    .font(.ui(.small, design: .monospaced))
                     .padding(12)
                     .fixedSize(horizontal: true, vertical: true)
             }
@@ -129,7 +129,7 @@ private struct TableBlock: View {
                     GridRow { ForEach(Array(row.enumerated()), id: \.offset) { _, c in Text(inline(c)) } }
                 }
             }
-            .font(.system(size: 12.5))
+            .font(.ui(.small))
             .padding(10)
         }
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.04)))

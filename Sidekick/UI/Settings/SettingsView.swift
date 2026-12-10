@@ -261,7 +261,7 @@ private struct GeminiKeyRow: View {
                 if saved { Button("remove", role: .destructive) { env.removeAPIKey(); status = nil } }
             }
             HStack(spacing: 8) {
-                if saved, status == nil { Label("key saved", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green) }
+                if saved, status == nil { Label("key saved", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(Theme.success) }
                 if let status {
                     Label(status.text, systemImage: status.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .font(.caption).foregroundStyle(status.ok ? .green : .red)
@@ -353,7 +353,7 @@ private struct ProviderKeyRow: View {
                 }
             }
             HStack(spacing: 8) {
-                if saved, status == nil { Label("key saved", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green) }
+                if saved, status == nil { Label("key saved", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(Theme.success) }
                 if let status {
                     Label(status.text, systemImage: status.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .font(.caption).foregroundStyle(status.ok ? .green : .red)
@@ -466,10 +466,10 @@ private struct MemoryTab: View {
     var body: some View {
         Form {
             Section("about you (PROFILE.md)") {
-                TextEditor(text: $profile).font(.system(size: 12, design: .monospaced)).frame(height: 120)
+                TextEditor(text: $profile).font(.ui(.small, design: .monospaced)).frame(height: 120)
             }
             Section("right now (VOLATILE.md — items expire after 7 days)") {
-                TextEditor(text: $volatile).font(.system(size: 12, design: .monospaced)).frame(height: 90)
+                TextEditor(text: $volatile).font(.ui(.small, design: .monospaced)).frame(height: 90)
             }
             HStack {
                 Button("save") { env.memory.setProfile(profile); env.memory.setVolatile(volatile) }

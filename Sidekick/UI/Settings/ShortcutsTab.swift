@@ -18,7 +18,7 @@ struct ShortcutsTab: View {
                 row(.dictate, "hold to dictate · double-tap for hands-free", d.dictateKeys.symbols)
                 row(.alwaysOn, "triple-tap for always-on listening", d.alwaysOnKey.symbols)
                 row(.home, "open the notch chat", d.homeChord.symbols)
-                if let error { Text(error).font(.caption).foregroundStyle(.orange) }
+                if let error { Text(error).font(.caption).foregroundStyle(Theme.warning) }
                 ForEach(HotkeyValidator.warnings(d.pushToTalk, role: .talk, voiceOverOn: NSWorkspace.shared.isVoiceOverEnabled)
                         + HotkeyValidator.warnings(d.dictateKeys, role: .dictate, voiceOverOn: false), id: \.self) { w in
                     Label(w, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.secondary)

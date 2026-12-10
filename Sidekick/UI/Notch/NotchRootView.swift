@@ -245,7 +245,7 @@ private struct ActivityView: View {
         VStack(spacing: 0) {
             Color.clear.frame(height: ui.notch.height)
             Text(m)
-                .font(.system(size: 13, weight: .medium))
+                .font(.ui(.body, weight: .medium))
                 .foregroundStyle(.white.opacity(0.92))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
@@ -265,7 +265,7 @@ private struct ActivityView: View {
         let a = ui.activity
         return HStack(spacing: 0) {
             Text(a.label)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.ui(.body, weight: .semibold))
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .padding(.leading, 18 + NotchUIState.ear)

@@ -79,27 +79,27 @@ private struct BubbleView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     if let step = state.stepLabel {
                         Text(step)
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.ui(.caption, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 6).padding(.vertical, 1)
                             .background(Capsule().fill(Color(red: 1, green: 0.33, blue: 0.52)))
                     }
                     if !state.transcript.isEmpty {
                         Text(state.transcript)
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.ui(.caption, weight: .medium))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.head)
                     }
                     if let note = state.modelNote, state.phase != .listening {
                         Label(note, systemImage: "bolt.horizontal.circle")
-                            .font(.system(size: 10))
+                            .font(.ui(.caption))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .accessibilityLabel("model: \(note)")
                     }
                     Text(mainLine)
-                        .font(.system(size: 13))
+                        .font(.ui(.body))
                         .foregroundStyle(.primary)
                         .lineLimit(3)
                         .truncationMode(.head)

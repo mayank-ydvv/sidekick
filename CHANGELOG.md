@@ -486,3 +486,6 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 - Hidden test switches (`-talkProbe`, `-verbose`, …) are only read from launch arguments, never from saved settings.
 - Version 0.16.0; the microphone and screen-recording prompts mention dictation and always-on listening.
 - No more password prompts: API keys and connection tokens moved from the macOS Keychain to `~/Library/Application Support/Sidekick/secrets.json` (owner-only: folder 0700, file 0600). The Keychain tied "Always Allow" to each exact build (Sidekick has no Apple developer team), so every update asked for your password once per key. Keys from older versions are moved over, and removed from the Keychain, on the first launch.
+
+## 0.17.0 — A cleaner look
+- One look everywhere: five text sizes (nothing below 11 pt, so small print stays readable), shared colours for success / warning / error, and the same corner radii on every card (`UI/Theme.swift`).

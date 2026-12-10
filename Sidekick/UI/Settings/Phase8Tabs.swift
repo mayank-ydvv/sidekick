@@ -26,7 +26,7 @@ struct BuddiesTab: View {
                         }
                     }
                 }.disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty || newRole.trimmingCharacters(in: .whitespaces).isEmpty)
-                if let createError { Text(createError).font(.caption).foregroundStyle(.orange) }
+                if let createError { Text(createError).font(.caption).foregroundStyle(Theme.warning) }
                 Text("or just ask: \"make me a buddy that summarizes my day every evening at 9\"").font(.caption).foregroundStyle(.secondary)
             }
             ForEach(env.buddies.buddies) { b in
@@ -73,7 +73,7 @@ struct BuddiesTab: View {
                 TextField("when (daily 21:00, weekdays 9am, weekly mon 08:00, every 3 hours)", text: $routineSchedule)
                 Text(Schedule.parse(routineSchedule)?.label ?? "i don't understand that schedule yet").font(.caption)
                     .foregroundStyle(Schedule.parse(routineSchedule) == nil ? .orange : .secondary)
-                if let error { Text(error).foregroundStyle(.orange).font(.caption) }
+                if let error { Text(error).foregroundStyle(Theme.warning).font(.caption) }
                 HStack {
                     Button("cancel") { routineFor = nil }
                     Spacer()
@@ -148,11 +148,11 @@ struct SkillsTab: View {
                         Button(drafting ? "drafting…" : "draft with ai") { draft() }.disabled(idea.isEmpty || drafting)
                     }
                 }
-                if let draftError { Text(draftError).font(.caption).foregroundStyle(.orange) }
+                if let draftError { Text(draftError).font(.caption).foregroundStyle(Theme.warning) }
                 TextField("name", text: $name)
                 TextField("description", text: $desc)
                 TextField("triggers (comma separated, empty = always)", text: $triggers)
-                TextEditor(text: $skillBody).font(.system(size: 12, design: .monospaced)).frame(height: 160)
+                TextEditor(text: $skillBody).font(.ui(.small, design: .monospaced)).frame(height: 160)
                 HStack {
                     Button("cancel") { creating = false; editing = nil }
                     Spacer()
