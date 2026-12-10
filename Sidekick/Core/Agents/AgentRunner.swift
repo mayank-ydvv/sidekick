@@ -46,7 +46,7 @@ final class AgentRunner {
     private(set) var readOnly = false
     nonisolated static let readOnlyTools: Set<String> = [
         "web_search", "fetch_url", "files_list", "files_read", "notes_search", "calendar_list_events",
-        "reminders_list", "buddy_list", "wiki_search", "ui_read",
+        "reminders_list", "buddy_list", "wiki_search", "ui_read", "browser_tabs", "browser_read",
     ]
     private(set) var buddy: BuddyRecord?
     var buddyMemory: (BuddyRecord) -> String = { _ in "" }
@@ -316,7 +316,11 @@ final class AgentRunner {
     }
 
     /// Even with auto-approve, shell commands that can destroy data or change the system still ask first.
-    nonisolated static func isRisky(_ call: FunctionCall) -> Bool { isRisky(tool: call.name, command: call.args["command"] as? String) }
+    nonisolated static func isRisky(_ call: FunctionCall) -> Bool {
+        // Sending, buying, posting or deleting on a web page always asks, even with auto-approve on.
+        if call.name == "browser_click" { return BrowserTools.isOutwardFacing(call.args["text"] as? String ?? "") }
+        return isRisky(tool: call.name, command: call.args["command"] as? String)
+    }
 
     nonisolated static func isRisky(tool: String, command: String?) -> Bool {
         guard tool == "run_shell", let cmd = command?.lowercased() else { return false }

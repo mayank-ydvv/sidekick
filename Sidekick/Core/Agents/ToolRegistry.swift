@@ -66,7 +66,7 @@ enum Schema {
 
 enum ToolRegistry {
     static func all() -> [AgentTool] {
-        LocalTools.all + FileTools.all + WebTools.all + AppleTools.all + [ShellTool.tool] + ComputerUse.all
+        LocalTools.all + FileTools.all + WebTools.all + BrowserTools.all + AppleTools.all + [ShellTool.tool] + ComputerUse.all
     }
 
     static func named(_ n: String, in tools: [AgentTool]) -> AgentTool? { tools.first { $0.name == n } }

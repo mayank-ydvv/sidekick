@@ -12,7 +12,7 @@ final class ComputerUse: @unchecked Sendable {
     static let all: [AgentTool] = [read, click, type, key, menu]
 
     /// Asked once per agent run before the first ui_* action.
-    static func isComputerUse(_ name: String) -> Bool { name.hasPrefix("ui_") }
+    static func isComputerUse(_ name: String) -> Bool { name.hasPrefix("ui_") || BrowserTools.acting.contains(name) }
 
     private func store(_ r: [AXUIElement], _ m: CoordinateMapper?) {
         lock.lock(); refs = r; mapper = m; lock.unlock()

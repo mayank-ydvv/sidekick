@@ -63,6 +63,11 @@ speech-to-text) runs locally.
   owners, open questions) into the notch's notes tab with the full transcript. It only starts when you ask; tell the
   other people you're taking notes.
 
+### 🌐 Browser actions
+- Tasks can see your open tabs (Safari, Chrome, Arc, Brave, Edge, Vivaldi), switch to one, read the page you're on
+  (including pages you're logged into), fill in forms and click links or buttons. Sidekick never types passwords,
+  card numbers or codes, and always asks before clicking anything that sends, buys, posts or deletes.
+
 ### 🗣️ Siri & Shortcuts
 - Say "Ask Sidekick" to Siri, or use Sidekick's actions in the Shortcuts app and automations: **Ask Sidekick**
   (returns the answer as text), **Run a Sidekick Task**, **Start / Stop Meeting Notes** and **Save a Sidekick Note**.

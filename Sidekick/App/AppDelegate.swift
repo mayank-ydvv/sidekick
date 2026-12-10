@@ -90,6 +90,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { await LangProbe.run(env: env) }
             return
         }
+        if let pidText = LaunchFlags.string("browserProbe"), let pid = pid_t(pidText) {
+            // Reads, fills and clicks a test form hosted by another (test) process, through the same Accessibility
+            // code the browser tools use. Never touches the user's browsers.
+            PageAX.noTyping = true
+            Task.detached {
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                let app = AXUIElementCreateApplication(pid)
+                AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+                var found: AXUIElement?
+                for _ in 0..<10 where found == nil {
+                    found = PageAX.find(in: app, role: "AXWebArea")
+                    if found == nil { try? await Task.sleep(nanoseconds: 500_000_000) }
+                }
+                guard let page = found else {
+                    var roles: [String] = []
+                    PageAX.walk(app, maxVisited: 40) { el, r in roles.append(r); return true }
+                    print("BROWSER no web area; trusted=\(AXIsProcessTrusted()) tree: \(roles)"); exit(1)
+                }
+                print("BROWSER read:\n" + PageAX.text(of: page))
+                let fields = PageAX.fields(in: page)
+                guard let me = NSRunningApplication(processIdentifier: pid) else { exit(1) }
+                for (want, value) in [("Full name", "Test Person"), ("email", "test@example.com"), ("Subscribe to updates", "true"), ("password", "x")] {
+                    guard let f = fields.map({ ($0, BrowserTools.score(label: $0.label, query: want)) }).filter({ $0.1 > 0 }).max(by: { $0.1 < $1.1 })?.0 else {
+                        print("BROWSER fill \(want): not found"); continue
+                    }
+                    if f.secure { print("BROWSER fill \(want): password field, skipped"); continue }
+                    print("BROWSER fill \(want) → \(f.label): \(await PageAX.set(f, value: value, app: me))")
+                }
+                let clicks = PageAX.clickables(in: page)
+                print("BROWSER clickables: \(clicks.map(\.label)) · 'Send message' asks first: \(BrowserTools.isOutwardFacing("Send message"))")
+                if let p = clicks.first(where: { $0.label == "Preview" }) {
+                    print("BROWSER press Preview: \(AXUIElementPerformAction(p.element, kAXPressAction as CFString) == .success)")
+                }
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                print("BROWSER after:\n" + PageAX.text(of: page))
+                fflush(stdout); exit(0)
+            }
+            return
+        }
         if let q = LaunchFlags.string("intentProbe") {
             // Runs the Siri / Shortcuts actions in-process (the note it saves is deleted again).
             let question = String(decoding: Array(q.utf8), as: UTF8.self)
