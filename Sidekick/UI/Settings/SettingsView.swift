@@ -52,17 +52,26 @@ private struct GeneralTab: View {
     var body: some View {
         @Bindable var s = env.settings
         Form {
-            LabeledContent("push to talk") { Text("hold \(s.data.pushToTalk.symbols) · change in shortcuts") }
-            LabeledContent("dictation") { Text("hold \(s.data.dictateKeys.symbols) · double-tap for hands-free") }
-            Toggle("polish dictation with ai (uses the cheap model)", isOn: $s.data.polishDictation)
-            Toggle("read the browser url for context", isOn: $s.data.readBrowserURL)
-            Toggle("launch at login", isOn: $s.data.launchAtLogin)
-                .onChange(of: s.data.launchAtLogin) { _, _ in env.applyLaunchAtLogin() }
-            Toggle("quick peek when hovering the notch", isOn: $s.data.peekOnHover)
-            Toggle("quiet mode on calls, screen sharing and focus", isOn: $s.data.quietMode)
-            Toggle("let tasks run without asking (risky commands still ask)", isOn: $s.data.autoApprove)
-            CalendarAccessRow()
-            Section("dynamic island") {
+            Section("talking") {
+                LabeledContent("push to talk") { Text("hold \(s.data.pushToTalk.symbols) · change in shortcuts") }
+                LabeledContent("dictation") { Text("hold \(s.data.dictateKeys.symbols) · double-tap for hands-free") }
+                LabeledContent("hotkeys") {
+                    Text(env.state.hotkeyInstalled ? "active" : "need accessibility permission")
+                        .foregroundStyle(env.state.hotkeyInstalled ? .green : .orange)
+                }
+                Toggle("polish dictation with ai (uses the cheap model)", isOn: $s.data.polishDictation)
+                Toggle("read the browser url for context", isOn: $s.data.readBrowserURL)
+                Toggle("quiet mode on calls, screen sharing and focus", isOn: $s.data.quietMode)
+            }
+            Section("buddy") {
+                Toggle("show buddy next to the cursor", isOn: $s.data.showBuddy)
+                    .onChange(of: s.data.showBuddy) { _, _ in env.coordinator.overlay.settingsChanged() }
+                Toggle("dock buddy in the notch", isOn: $s.data.dockBuddy)
+                    .onChange(of: s.data.dockBuddy) { _, _ in env.coordinator.overlay.settingsChanged() }
+                Toggle("show the reply as text next to the cursor", isOn: $s.data.showCursorBubble)
+            }
+            Section("notch") {
+                Toggle("quick peek when hovering the notch", isOn: $s.data.peekOnHover)
                 Toggle("now playing, volume, brightness & Bluetooth", isOn: $s.data.islandMedia)
                     .onChange(of: s.data.islandMedia) { _, on in on ? env.island.nowPlaying.start() : env.island.nowPlaying.stop() }
                 Toggle("volume & brightness keys show in the notch (instead of the system pop-up)", isOn: $s.data.islandKeys)
@@ -74,20 +83,14 @@ private struct GeneralTab: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
-            Toggle("morning suggestions (reads calendar & connections, opt-in)", isOn: $s.data.proactiveSuggestions)
-            if s.data.proactiveSuggestions {
-                Toggle("also in the afternoon", isOn: $s.data.afternoonSuggestions)
+            Section("tasks & suggestions") {
+                Toggle("let tasks run without asking (risky commands still ask)", isOn: $s.data.autoApprove)
+                CalendarAccessRow()
+                Toggle("morning suggestions (reads calendar & connections, opt-in)", isOn: $s.data.proactiveSuggestions)
+                if s.data.proactiveSuggestions {
+                    Toggle("also in the afternoon", isOn: $s.data.afternoonSuggestions)
+                }
             }
-            Toggle("show buddy next to the cursor", isOn: $s.data.showBuddy)
-            Toggle("show the reply as text next to the cursor", isOn: $s.data.showCursorBubble)
-                .onChange(of: s.data.showBuddy) { _, _ in env.coordinator.overlay.settingsChanged() }
-            Toggle("dock buddy in the notch", isOn: $s.data.dockBuddy)
-                .onChange(of: s.data.dockBuddy) { _, _ in env.coordinator.overlay.settingsChanged() }
-            LabeledContent("hotkey") {
-                Text(env.state.hotkeyInstalled ? "active" : "needs accessibility permission")
-                    .foregroundStyle(env.state.hotkeyInstalled ? .green : .orange)
-            }
-            Button("open setup again") { env.showOnboarding() }
             Section("folders agents may use") {
                 Text("agents always save into ~/Sidekick/Buddies. add other folders they may read and write:")
                     .font(.caption).foregroundStyle(.secondary)
@@ -106,15 +109,15 @@ private struct GeneralTab: View {
                     if p.runModal() == .OK, let u = p.url, !s.data.agentFolders.contains(u.path) { s.data.agentFolders.append(u.path) }
                 }
             }
+            Section("app") {
+                Toggle("launch at login", isOn: $s.data.launchAtLogin)
+                    .onChange(of: s.data.launchAtLogin) { _, _ in env.applyLaunchAtLogin() }
+                Button("open setup again") { env.showOnboarding() }
+            }
             Section("privacy") {
-                Text("screenshots are never saved. chats, memory and the dictionary stay on this mac.")
+                Text("screenshots are never saved. chats, memory and the dictionary stay on this mac; what you ask is sent to the ai service that answers it.")
                     .font(.caption).foregroundStyle(.secondary)
                 DeleteAllButton(env: env)
-            }
-            Section("last run (ms)") {
-                ForEach(env.state.timings.sorted(by: { $0.key < $1.key }), id: \.key) { k, v in
-                    LabeledContent(k) { Text("\(v)").monospacedDigit() }
-                }
             }
         }
         .formStyle(.grouped)
@@ -179,25 +182,11 @@ private struct VoiceTab: View {
 
 private struct AITab: View {
     let env: AppEnvironment
-    @State private var newKey = ""
+    @State private var showAdvanced = false
 
     var body: some View {
         @Bindable var s = env.settings
         Form {
-            Section("gemini api key") {
-                HStack {
-                    SecureField("", text: $newKey, prompt: Text(env.state.hasGeminiKey ? "•••••••• (saved)" : "paste gemini api key")).labelsHidden()
-                    if newKey.isEmpty {
-                        Button("paste key") {
-                            let k = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                            if !k.isEmpty { env.saveAPIKey(k) }
-                        }
-                    } else {
-                        Button("save") { env.saveAPIKey(newKey); newKey = "" }
-                    }
-                    if env.state.hasGeminiKey { Button("remove", role: .destructive) { env.removeAPIKey() } }
-                }
-            }
             Section {
                 Toggle("use free providers before gemini", isOn: $s.data.useFreeProviders)
                 ProviderKeyRow(env: env, kind: .groq, model: $s.data.groqModel)
@@ -205,33 +194,117 @@ private struct AITab: View {
             } header: {
                 Text("free ai")
             } footer: {
-                Text("voice and chat try groq first, then openrouter, then gemini. tasks and web search still use gemini.")
+                Text("voice and chat try groq first, then openrouter, then gemini. tasks and web search use gemini.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("models (gemini)") {
-                TextField("fast", text: $s.data.fastModel)
-                TextField("smart", text: $s.data.smartModel)
-                TextField("cheap", text: $s.data.cheapModel)
-                Picker("which model answers", selection: $s.data.modelTier) {
-                    Text("auto (fast, smart when needed)").tag(ModelTier.auto)
-                    Text("always fast").tag(ModelTier.fast)
-                    Text("always smart").tag(ModelTier.smart)
-                }
-                Picker("thinking level (fast)", selection: $s.data.thinkingLevel) {
-                    ForEach(["off", "minimal", "low", "medium", "high"], id: \.self) { Text($0).tag($0) }
-                }
-                Picker("thinking level (smart)", selection: $s.data.smartThinkingLevel) {
-                    ForEach(["off", "minimal", "low", "medium", "high"], id: \.self) { Text($0).tag($0) }
-                }
+            Section {
+                GeminiKeyRow(env: env)
+            } header: {
+                Text("gemini")
+            } footer: {
+                Text("needed for tasks and web search, and used when the free providers are busy.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            Section("prices (usd per 1m tokens)") {
-                ForEach([s.data.fastModel, s.data.smartModel, s.data.cheapModel], id: \.self) { m in
-                    PriceRow(model: m, settings: env.settings)
+            Section {
+                DisclosureGroup("gemini models & prices", isExpanded: $showAdvanced) {
+                    Picker("which model answers", selection: $s.data.modelTier) {
+                        Text("auto (fast, smart when needed)").tag(ModelTier.auto)
+                        Text("always fast").tag(ModelTier.fast)
+                        Text("always smart").tag(ModelTier.smart)
+                    }
+                    TextField("fast model", text: $s.data.fastModel)
+                    TextField("smart model", text: $s.data.smartModel)
+                    TextField("cheap model", text: $s.data.cheapModel)
+                    Picker("thinking level (fast)", selection: $s.data.thinkingLevel) {
+                        ForEach(["off", "minimal", "low", "medium", "high"], id: \.self) { Text($0).tag($0) }
+                    }
+                    Picker("thinking level (smart)", selection: $s.data.smartThinkingLevel) {
+                        ForEach(["off", "minimal", "low", "medium", "high"], id: \.self) { Text($0).tag($0) }
+                    }
+                    Text("prices in usd per 1m tokens (input · output), used for the usage estimate")
+                        .font(.caption).foregroundStyle(.secondary)
+                    ForEach([s.data.fastModel, s.data.smartModel, s.data.cheapModel], id: \.self) { m in
+                        PriceRow(model: m, settings: env.settings)
+                    }
                 }
+            } header: {
+                Text("advanced")
             }
         }
         .formStyle(.grouped)
         .onChange(of: [s.data.groqModel, s.data.openRouterModel, String(s.data.useFreeProviders)]) { env.refreshProviders() }
+    }
+}
+
+/// The Gemini key: checked with Gemini before it's saved, with the result shown under the field.
+private struct GeminiKeyRow: View {
+    let env: AppEnvironment
+    @State private var newKey = ""
+    @State private var status: (text: String, ok: Bool)?
+    @State private var checking = false
+
+    var body: some View {
+        let saved = env.state.hasGeminiKey
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("api key").frame(width: 78, alignment: .leading)
+                SecureField("", text: $newKey, prompt: Text(saved ? "•••••••• (saved) — paste a new key to replace" : "paste gemini api key"))
+                    .labelsHidden().onSubmit(save)
+                if newKey.isEmpty {
+                    Button("paste key") {
+                        newKey = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                        if newKey.isEmpty { status = ("the clipboard is empty — copy the key first", false) } else { save() }
+                    }.disabled(checking)
+                } else {
+                    Button(checking ? "checking…" : "save", action: save).disabled(checking)
+                }
+                if saved { Button("remove", role: .destructive) { env.removeAPIKey(); status = nil } }
+            }
+            HStack(spacing: 8) {
+                if saved, status == nil { Label("key saved", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green) }
+                if let status {
+                    Label(status.text, systemImage: status.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(status.ok ? .green : .red)
+                }
+                if !saved { Link("get a free key", destination: URL(string: "https://aistudio.google.com/apikey")!).font(.caption) }
+            }
+        }
+    }
+
+    private func save() {
+        let k = newKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !k.isEmpty, !checking else { return }
+        checking = true
+        status = nil
+        Task {
+            defer { checking = false }
+            // A Groq / OpenRouter key pasted here goes to its own provider.
+            if let kind = ProviderKind.owner(ofKey: k) {
+                do {
+                    _ = try await env.saveProviderKey(k, for: kind)
+                    status = ("that was a \(kind.name) key — saved it under free ai", true)
+                    newKey = ""
+                } catch { status = (Friendly.message(error), false) }
+                return
+            }
+            do {
+                try await env.gemini.validate(key: k, model: env.settings.data.fastModel)
+                env.saveAPIKey(k)
+                status = ("key works — saved", true)
+                newKey = ""
+            } catch GeminiError.modelNotFound {
+                env.saveAPIKey(k)
+                status = ("key saved — the fast model id wasn't found, check advanced", true)
+                newKey = ""
+            } catch let e as URLError {
+                // Offline: keep the key anyway, it gets used once you're back online.
+                env.saveAPIKey(k)
+                status = ("saved — couldn't check it right now (\(Friendly.message(e)))", true)
+                newKey = ""
+            } catch {
+                status = (Friendly.message(error), false)
+            }
+        }
     }
 }
 
@@ -420,7 +493,7 @@ private struct DeleteAllButton: View {
     @State private var confirm = false
     var body: some View {
         Button("delete all data…", role: .destructive) { confirm = true }
-            .confirmationDialog("delete all chats, memory, dictionary, usage and your api key?", isPresented: $confirm) {
+            .confirmationDialog("delete all chats, memory, notes, snippets, dictionary, usage and your api keys?", isPresented: $confirm) {
                 Button("delete everything", role: .destructive) { env.deleteAllData() }
             } message: { Text("this can't be undone.") }
     }
