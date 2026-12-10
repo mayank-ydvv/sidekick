@@ -38,12 +38,12 @@ targets:
       path: Sidekick/Info.plist
       properties:
         CFBundleDisplayName: Sidekick
-        CFBundleShortVersionString: "0.9.0"
-        CFBundleVersion: "1"
+        CFBundleShortVersionString: "0.16.0"
+        CFBundleVersion: "16"
         LSUIElement: true
         LSMinimumSystemVersion: "14.2"
-        NSMicrophoneUsageDescription: "Sidekick listens while you hold the talk hotkey so it can understand your question."
-        NSScreenCaptureUsageDescription: "Sidekick looks at your screen only while you hold the talk hotkey, so it can answer questions about what you see."
+        NSMicrophoneUsageDescription: "Sidekick listens while you hold the talk or dictation hotkey, or while you've turned on always-on listening, so it can understand you."
+        NSScreenCaptureUsageDescription: "Sidekick looks at your screen when you talk to it or ask it to, so it can answer questions about what you see. Screenshots are never saved."
         NSAppleEventsUsageDescription: "Sidekick reads the current browser tab URL and can create notes when you ask it to."
         NSCalendarsFullAccessUsageDescription: "Sidekick reads and adds calendar events when you ask it to."
         NSRemindersFullAccessUsageDescription: "Sidekick reads and adds reminders when you ask it to."
