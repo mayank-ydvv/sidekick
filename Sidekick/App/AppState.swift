@@ -32,6 +32,10 @@ final class AppState {
     /// Free providers with a saved key (Settings → AI).
     var freeProviderKeys: Set<ProviderKind> = []
     var hasGeminiKey = false
+    /// Apple's on-device model (used when there's no key, or every provider is down).
+    var onDevice: OnDeviceModel.Status = .unsupported
+    /// Something can answer: a saved key, or the on-device model.
+    var canAnswer: Bool { hasAPIKey || onDevice == .ready }
     var hotkeyInstalled = false
 
     /// Last measured latencies in ms, for Settings → About.

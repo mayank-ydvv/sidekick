@@ -224,7 +224,7 @@ final class AppEnvironment {
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [capturer] _ in
             Task { await capturer.invalidate() }
         }
-        if !settings.data.onboardingDone || !state.hasAPIKey || !PermissionsManager.requiredGranted {
+        if !settings.data.onboardingDone || !state.canAnswer || !PermissionsManager.requiredGranted {
             showOnboarding()
         }
     }
@@ -326,6 +326,8 @@ final class AppEnvironment {
         state.freeProviderKeys = Set(freeKeys)
         state.hasGeminiKey = Keychain.get(Keychain.geminiAccount) != nil
         state.hasAPIKey = state.hasGeminiKey || (d.useFreeProviders && !freeKeys.isEmpty)
+        state.onDevice = OnDeviceModel.status
+        if !state.hasAPIKey, state.onDevice == .ready { OnDeviceModel.prewarm() }
     }
 
     enum KeySaveResult: Equatable { case saved(ProviderKind), savedUnchecked(ProviderKind) }

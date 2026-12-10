@@ -165,9 +165,15 @@ actor GeminiClient {
 
     /// Streams an answer: each free provider that has a key (and isn't cooling down) gets a turn first, then Gemini.
     /// A provider that fails before writing anything is skipped for a while and the next one answers.
+    /// Apple's on-device model is the last resort: with no Gemini key, or when Gemini can't be reached (offline).
     nonisolated func stream(_ request: GeminiRequest) -> AsyncThrowingStream<GeminiChunk, Error> {
-        let chain = request.background && !(apiKey() ?? "").isEmpty ? [] : providers.usable(for: request)
-        guard !chain.isEmpty else { return geminiStream(request) }
+        if OnDeviceModel.forced { return OnDeviceModel.stream(request) }
+        let hasGemini = !(apiKey() ?? "").isEmpty
+        let chain = request.background && hasGemini ? [] : providers.usable(for: request)
+        guard !chain.isEmpty else {
+            if !hasGemini { return OnDeviceModel.stream(request) }   // explains what's missing if it can't run
+            return geminiThenOnDevice(request)
+        }
         return AsyncThrowingStream { continuation in
             let task = Task {
                 var lastError: Error?
@@ -193,12 +199,40 @@ actor GeminiClient {
                         lastError = error
                     }
                 }
-                if let lastError, (self.apiKey() ?? "").isEmpty { continuation.finish(throwing: lastError); return }
+                let fallback = hasGemini ? self.geminiThenOnDevice(request)
+                    : OnDeviceModel.isReady ? OnDeviceModel.stream(request) : nil
+                guard let fallback else { continuation.finish(throwing: lastError ?? GeminiError.missingKey); return }
                 do {
-                    for try await chunk in self.geminiStream(request) { continuation.yield(chunk) }
+                    for try await chunk in fallback { continuation.yield(chunk) }
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// Gemini, or the on-device model when Gemini can't be reached at all (no network) before writing anything.
+    nonisolated func geminiThenOnDevice(_ request: GeminiRequest) -> AsyncThrowingStream<GeminiChunk, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                var wrote = false
+                do {
+                    for try await chunk in self.geminiStream(request) {
+                        if !chunk.text.isEmpty { wrote = true }
+                        continuation.yield(chunk)
+                    }
+                    continuation.finish()
+                } catch {
+                    guard !wrote, error is URLError, OnDeviceModel.isReady, !Task.isCancelled else {
+                        continuation.finish(throwing: error); return
+                    }
+                    Log.ai.notice("gemini unreachable, answering on-device")
+                    do {
+                        for try await chunk in OnDeviceModel.stream(request) { continuation.yield(chunk) }
+                        continuation.finish()
+                    } catch { continuation.finish(throwing: error) }
                 }
             }
             continuation.onTermination = { _ in task.cancel() }

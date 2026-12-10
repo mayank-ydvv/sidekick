@@ -494,7 +494,8 @@ final class TalkCoordinator {
         let winner = GeminiClient.HedgeWinner()
         // Free providers answer first when set up; racing Gemini against them would only burn quota.
         let viaFree = !gemini.providers.usable(for: request).isEmpty
-        let hedge = !viaFree && !smart && !cheap && settings.data.cheapModel != model
+        // Racing only helps between two Gemini models (two on-device answers at once would just slow both down).
+        let hedge = !viaFree && state.hasGeminiKey && !OnDeviceModel.forced && !smart && !cheap && settings.data.cheapModel != model
         var servedBy: String?
         var backup = request
         backup.model = settings.data.cheapModel

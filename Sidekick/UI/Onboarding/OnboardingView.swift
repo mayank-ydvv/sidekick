@@ -101,7 +101,9 @@ struct OnboardingView: View {
 
     private var aiKey: some View {
         VStack(alignment: .leading, spacing: 16) {
-            stepTitle("plug in a brain", "paste one api key. groq is free and fast — takes about a minute to get one.")
+            stepTitle("plug in a brain", env.state.onDevice == .ready
+                      ? "optional: paste a key for a bigger brain. groq is free and fast — takes about a minute to get one."
+                      : "paste one api key. groq is free and fast — takes about a minute to get one.")
             HStack(spacing: 10) {
                 SecureField("", text: $key, prompt: Text("paste a groq, openrouter or gemini key").foregroundStyle(.white.opacity(0.4)))
                     .textFieldStyle(.plain).font(.ui(.reading))
@@ -121,6 +123,9 @@ struct OnboardingView: View {
                 case .idle:
                     if env.state.hasAPIKey {
                         Label("you already have a key saved — you're good", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success)
+                    } else if env.state.onDevice == .ready {
+                        Label("no key? no stress — apple's on-device ai will answer, free and private. a key adds screen vision and faster, smarter replies.",
+                              systemImage: "apple.logo").foregroundStyle(.white.opacity(0.85))
                     }
                 }
             }
@@ -199,7 +204,7 @@ struct OnboardingView: View {
                     .disabled(!requiredDone)
             case 2:
                 Button("next →") { go(3) }.buttonStyle(GlassButton(prominent: true)).keyboardShortcut(.defaultAction)
-                    .disabled(!env.state.hasAPIKey)
+                    .disabled(!env.state.canAnswer)
             default:
                 if !heardYou {
                     Button("take the tour") { env.finishOnboarding(); env.startTutorial() }.buttonStyle(GlassButton())
@@ -221,7 +226,7 @@ struct OnboardingView: View {
     private func firstOpenStep() -> Int {
         if !env.settings.data.onboardingDone { return 0 }
         if !PermissionsManager.requiredGranted { return 1 }
-        if !env.state.hasAPIKey { return 2 }
+        if !env.state.canAnswer { return 2 }
         return 3
     }
 

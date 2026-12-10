@@ -28,7 +28,7 @@ private struct MenuContent: View {
     }
 
     private var statusLine: String {
-        if !env.state.hasAPIKey { return "needs an ai key — open setup" }
+        if !env.state.canAnswer { return "needs an ai key — open setup" }
         if !env.state.hotkeyInstalled { return "needs accessibility permission" }
         switch env.state.whisper {
         case .ready: return "ready — hold \(env.settings.data.pushToTalk.symbols) to talk"

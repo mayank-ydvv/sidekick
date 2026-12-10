@@ -30,6 +30,7 @@ struct CostMeter: Codable, Equatable {
 
     func cost(model: String, usage: TokenUsage) -> Double {
         if ProviderKind.allCases.contains(where: { model.hasPrefix($0.usagePrefix) }) { return 0 }   // free tiers
+        if model == OnDeviceModel.tag { return 0 }   // apple's on-device model
         let p = prices[model] ?? fallbackPrice
         return Double(usage.inputTokens) / 1_000_000 * p.inputPerMillion
              + Double(usage.outputTokens) / 1_000_000 * p.outputPerMillion

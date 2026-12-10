@@ -242,6 +242,22 @@ private struct AITab: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
+                LabeledContent("apple on-device ai") {
+                    Label(env.state.onDevice.line, systemImage: env.state.onDevice == .ready ? "checkmark.circle.fill" : "info.circle")
+                        .foregroundStyle(env.state.onDevice == .ready ? Theme.success : .secondary)
+                }
+                if env.state.onDevice == .off {
+                    Button("open apple intelligence settings") {
+                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Siri-Settings.extension")!)
+                    }
+                }
+            } header: {
+                Text("no key needed")
+            } footer: {
+                Text("free, private and works offline. answers when you have no key or every service is down. it reads text only — no screen vision, tasks or web search.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
                 DisclosureGroup("gemini models & prices", isExpanded: $showAdvanced) {
                     Picker("which model answers", selection: $s.data.modelTier) {
                         Text("auto (fast, smart when needed)").tag(ModelTier.auto)

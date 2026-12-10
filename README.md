@@ -64,6 +64,8 @@ speech-to-text) runs locally.
 - Free AI first: with a [Groq](https://console.groq.com/keys) and/or [OpenRouter](https://openrouter.ai/settings/keys) key,
   voice and chat answer through them (Groq: ~0.3–1 s), tracking their free per-minute limits and falling back to the next
   provider, then Gemini. Tasks and web search use Gemini.
+- No key needed: on macOS 26+ with Apple Intelligence turned on, Apple's on-device model answers when you have no key
+  or every provider is down. It is free, private and works offline, but reads text only (no screen vision, tasks or web search).
 - Smart model routing with automatic fallback when a Gemini model is rate-limited or out of free quota.
 
 ---
@@ -85,8 +87,9 @@ All shortcuts can be changed in Settings → voice & shortcuts.
 
 ## Getting started
 
-**Requirements:** macOS 14.2+ on Apple silicon, Xcode 16+, `brew install xcodegen`, and at least one AI key — a free
-[Groq key](https://console.groq.com/keys) is the quickest start; [OpenRouter](https://openrouter.ai/settings/keys) and
+**Requirements:** macOS 14.2+ on Apple silicon, Xcode 16+, `brew install xcodegen`, and either Apple Intelligence turned
+on (macOS 26+: Sidekick then works with no key) or an AI key — a free
+[Groq key](https://console.groq.com/keys) is the quickest start and adds screen vision; [OpenRouter](https://openrouter.ai/settings/keys) and
 [Gemini](https://aistudio.google.com/apikey) (free tier) work too. Tasks (agents) and web search need the Gemini key.
 
 ```bash
@@ -164,6 +167,7 @@ SidekickTests/  190+ unit tests
 - Audio is transcribed on your Mac, unless you add a Groq key and keep "listen with groq" on (Settings → voice & shortcuts): then
   voice clips are sent to Groq to be turned into text. Voices are synthesized on your Mac.
 - Chats, memory, notes and settings stay on your Mac. API keys and tokens live in `~/Library/Application Support/Sidekick/secrets.json`, readable only by your user account (not the Keychain, which asked for your password after every update because the app has no Apple developer team).
+- Answers from Apple's on-device model never leave your Mac.
 - Network calls go only to the AI providers you add keys for (Gemini, Groq, OpenRouter), the MCP servers you add, and
   web pages an agent opens for you.
 
