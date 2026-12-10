@@ -179,7 +179,7 @@ private struct Sidebar: View {
                     .buttonStyle(.borderless).accessibilityLabel("hide sidebar")
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.system(size: 12))
-                    TextField("Search", text: $store.searchText).textFieldStyle(.plain).font(.ui(.body)).focused(searchFocused)
+                    TextField("search", text: $store.searchText).textFieldStyle(.plain).font(.ui(.body)).focused(searchFocused)
                 }
                 .padding(.horizontal, 10).padding(.vertical, 7)
                 .background(RoundedRectangle(cornerRadius: 9).fill(Palette.field))
@@ -223,9 +223,9 @@ private struct Sidebar: View {
             Divider().opacity(0.3)
             HStack(spacing: 10) {
                 let name = ctx.memory.userName ?? "you"
-                Text(String(name.prefix(1)).uppercased()).font(.ui(.title, weight: .semibold)).foregroundStyle(.white)
+                Text(String(name.prefix(1)).lowercased()).font(.ui(.title, weight: .semibold)).foregroundStyle(.white)
                     .frame(width: 32, height: 32).background(Circle().fill(Color(red: 0.5, green: 0.34, blue: 0.76)))
-                Text(name.uppercased()).font(.ui(.body, weight: .bold)).lineLimit(1)
+                Text(name.lowercased()).font(.ui(.body, weight: .semibold)).lineLimit(1)
                 Spacer()
                 Button { ctx.openSettings() } label: { Image(systemName: "gearshape.fill") }
                     .buttonStyle(.borderless).accessibilityLabel("settings")
@@ -336,7 +336,7 @@ private struct Header: View {
                         .textFieldStyle(.plain).font(.ui(.body, weight: .semibold)).multilineTextAlignment(.center).frame(width: 200)
                 } else {
                     HStack(spacing: 3) {
-                        Text(ctx.store.selected?.title ?? "Sidekick").font(.ui(.body, weight: .semibold)).lineLimit(1)
+                        Text(ctx.store.selected?.title ?? "sidekick").font(.ui(.body, weight: .semibold)).lineLimit(1)
                         Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
                     }
                     .padding(.horizontal, 10).padding(.vertical, 4)
@@ -662,13 +662,13 @@ struct InputBar: View {
         HStack(spacing: 12) {
             VStack(spacing: 4) {
                 HoldToTalkPill(ctx: ctx, recording: $recording)
-                Text(recording ? "Release to send" : "or hold \(ctx.settings.data.pushToTalk.symbols) anywhere")
+                Text(recording ? "release to send" : "or hold \(ctx.settings.data.pushToTalk.symbols) anywhere")
                     .font(.ui(.caption)).foregroundStyle(.secondary)
             }
             Button { withAnimation(Motion.snappy) { typing = true }; focused = true } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "keyboard").font(.system(size: 12))
-                    Text("Type…").font(.ui(.body))
+                    Text("type…").font(.ui(.body))
                     Spacer(minLength: 0)
                 }
                 .foregroundStyle(.secondary)
@@ -705,7 +705,7 @@ struct InputBar: View {
                     .help("include my screen")
                     .accessibilityLabel(includeScreen ? "screen included" : "include my screen")
                 }
-                TextField(compact ? "ask anything…" : "Message \(ctx.store.selected?.title ?? "Sidekick")…", text: $store.draft, axis: .vertical)
+                TextField(compact ? "ask anything…" : "message \(ctx.store.selected?.title ?? "sidekick")…", text: $store.draft, axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(.ui(.title))
                     .lineLimit(1...(compact ? 1 : 8))
@@ -788,7 +788,7 @@ private struct HoldToTalkPill: View {
         HStack(spacing: 8) {
             Image(systemName: recording ? "waveform" : "mic.fill").font(.system(size: 14, weight: .semibold))
                 .contentTransition(.symbolEffect(.replace))
-            Text(recording ? "Listening…" : "Hold \(ctx.settings.data.pushToTalk.titled) to talk")
+            Text(recording ? "listening…" : "hold \(ctx.settings.data.pushToTalk.titled.lowercased()) to talk")
                 .font(.ui(.title, weight: .semibold)).lineLimit(1)
         }
         .foregroundStyle(Palette.userText)
@@ -889,7 +889,7 @@ private struct PeekView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     if !ctx.suggester.cards.isEmpty {
-                        ConversationRow(name: "Suggestions", time: "", preview: ctx.suggester.cards.first?.title ?? "",
+                        ConversationRow(name: "suggestions", time: "", preview: ctx.suggester.cards.first?.title ?? "",
                                         badge: ctx.suggester.cards.count, unread: true) { SuggestionsAvatar(size: 40) }
                         Divider().opacity(0.25).padding(.leading, 62)
                     }

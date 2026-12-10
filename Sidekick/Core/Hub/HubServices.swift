@@ -18,7 +18,7 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
     }
 
     private(set) var now: Now?
-    private(set) var status: String = "Loading weather…"
+    private(set) var status: String = "loading weather…"
     private let location = CLLocationManager()
     private var lastFix: CLLocation?
     private var timer: Timer?
@@ -44,7 +44,7 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
     private func requestLocation() {
         switch location.authorizationStatus {
         case .notDetermined: location.requestWhenInUseAuthorization()
-        case .denied, .restricted: status = "Allow Location for Sidekick in Privacy & Security to see weather"
+        case .denied, .restricted: status = "allow location for sidekick in privacy & security to see weather"
         default: location.requestLocation()
         }
     }
@@ -62,7 +62,7 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
     }
 
     nonisolated func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {
-        MainActor.assumeIsolated { if self.now == nil { self.status = "Couldn't find your location" } }
+        MainActor.assumeIsolated { if self.now == nil { self.status = "couldn't find your location" } }
     }
 
     private func fetch(_ loc: CLLocation) async {
@@ -79,21 +79,21 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
                       code: cur["weather_code"] as? Int ?? 0, city: city ?? "", updated: Date())
             Self.saveCache(now!)
         } catch {
-            if now == nil { status = "Weather unavailable offline" }
+            if now == nil { status = "weather unavailable offline" }
         }
     }
 
     /// WMO weather code → (SF Symbol, short label).
     nonisolated static func describe(_ code: Int) -> (symbol: String, label: String) {
         switch code {
-        case 0: ("sun.max.fill", "Clear")
-        case 1, 2: ("cloud.sun.fill", "Partly cloudy")
-        case 3: ("cloud.fill", "Cloudy")
-        case 45, 48: ("cloud.fog.fill", "Fog")
-        case 51...57: ("cloud.drizzle.fill", "Drizzle")
-        case 61...67, 80...82: ("cloud.rain.fill", "Rain")
-        case 71...77, 85, 86: ("cloud.snow.fill", "Snow")
-        case 95...99: ("cloud.bolt.rain.fill", "Storm")
+        case 0: ("sun.max.fill", "clear")
+        case 1, 2: ("cloud.sun.fill", "partly cloudy")
+        case 3: ("cloud.fill", "cloudy")
+        case 45, 48: ("cloud.fog.fill", "fog")
+        case 51...57: ("cloud.drizzle.fill", "drizzle")
+        case 61...67, 80...82: ("cloud.rain.fill", "rain")
+        case 71...77, 85, 86: ("cloud.snow.fill", "snow")
+        case 95...99: ("cloud.bolt.rain.fill", "storm")
         default: ("cloud.sun.fill", "—")
         }
     }
@@ -250,7 +250,7 @@ final class QuickNotes {
 
     @discardableResult
     func create() -> Note {
-        let n = Note(title: "New note", body: "")
+        let n = Note(title: "new note", body: "")
         notes.insert(n, at: 0)
         return n
     }

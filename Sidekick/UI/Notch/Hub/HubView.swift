@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 enum HubTab: String, CaseIterable, Identifiable {
     case home, chat, notes, timer, snippets, tray, settings
     var id: String { rawValue }
-    var title: String { rawValue.capitalized }
+    var title: String { rawValue }
     var symbol: String {
         switch self {
         case .home: "house.fill"
@@ -86,7 +86,7 @@ struct HubTabBar: View {
                 .background(Capsule().fill(ui.hubCamera ? Color.white.opacity(0.18) : Color.white.opacity(0.07)))
                 .foregroundStyle(.white.opacity(ui.hubCamera ? 1 : 0.75))
         }
-        .buttonStyle(.plain).help("Camera mirror")
+        .buttonStyle(.plain).help("camera mirror")
     }
 }
 
@@ -154,9 +154,9 @@ private struct MusicCard: View {
             HStack(spacing: 10) {
                 MediaArt(track: np.track, size: 46, radius: 10)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(np.track?.artist.isEmpty == false ? np.track!.artist : (np.track == nil ? "Nothing playing" : " "))
+                    Text(np.track?.artist.isEmpty == false ? np.track!.artist : (np.track == nil ? "nothing playing" : " "))
                         .font(.ui(.caption)).foregroundStyle(.black.opacity(0.5)).lineLimit(1)
-                    Text(np.track?.title ?? "Play music or a video")
+                    Text(np.track?.title ?? "play music or a video")
                         .font(.ui(.small, weight: .semibold)).foregroundStyle(.black).lineLimit(2)
                 }
                 Spacer(minLength: 0)
@@ -250,7 +250,7 @@ private struct CalendarCard: View {
                     Image(systemName: "plus").font(.system(size: 14, weight: .bold)).frame(width: 40, height: 40)
                         .background(Capsule().fill(HubStyle.cardHi))
                 }
-                .buttonStyle(.plain).help("Open Calendar")
+                .buttonStyle(.plain).help("open calendar")
                 eventPill
             }
             .frame(height: 40)
@@ -289,7 +289,7 @@ private struct CalendarCard: View {
         HStack(spacing: 6) {
             Image(systemName: "calendar").font(.system(size: 11))
             VStack(alignment: .leading, spacing: 0) {
-                Text(meeting?.title ?? next?.title ?? "No more events today").font(.ui(.caption, weight: .semibold)).lineLimit(1)
+                Text(meeting?.title ?? next?.title ?? "no more events today").font(.ui(.caption, weight: .semibold)).lineLimit(1)
                 if let m = meeting {
                     TimelineView(.periodic(from: .now, by: 15)) { ctx in
                         Text("in \(max(1, Int(ceil(m.start.timeIntervalSince(ctx.date) / 60)))) min").font(.ui(.caption)).foregroundStyle(.secondary)
@@ -300,7 +300,7 @@ private struct CalendarCard: View {
             }
             Spacer(minLength: 0)
             if let url = meeting?.joinURL {
-                Button("Join") { NSWorkspace.shared.open(url) }.buttonStyle(IslandPillButton(color: IslandColor.green))
+                Button("join") { NSWorkspace.shared.open(url) }.buttonStyle(IslandPillButton(color: IslandColor.green))
             }
         }
         .padding(.horizontal, 10)
@@ -316,7 +316,7 @@ private struct CalendarCard: View {
             .filter { $0.endDate > now }.sorted { $0.startDate < $1.startDate }.first
         guard let e else { next = nil; return }
         let tf = DateFormatter(); tf.timeStyle = .short
-        next = (e.title ?? "Event", e.isAllDay ? "All-day" : tf.string(from: e.startDate))
+        next = (e.title ?? "event", e.isAllDay ? "all-day" : tf.string(from: e.startDate))
     }
 }
 
@@ -336,8 +336,8 @@ private struct LiveCard: View {
                 }
             case .recording:
                 Image(systemName: "record.circle").font(.system(size: 22)).foregroundStyle(IslandColor.red)
-                Text("Screen recording").font(.ui(.title, weight: .semibold))
-                Button("Stop recording") { Task { await TextInserter.keystroke(53, [.maskCommand, .maskControl]) } }
+                Text("screen recording").font(.ui(.title, weight: .semibold))
+                Button("stop recording") { Task { await TextInserter.keystroke(53, [.maskCommand, .maskControl]) } }
                     .buttonStyle(IslandPillButton(color: IslandColor.red))
             default: EmptyView()
             }
@@ -361,7 +361,7 @@ private struct CameraCard: View {
                 Button { camera.snap() } label: {
                     Image(systemName: saved ? "checkmark" : "camera.fill").font(.system(size: 12, weight: .bold)).frame(width: 30, height: 30)
                         .background(Circle().fill(.ultraThinMaterial))
-                }.buttonStyle(.plain).help("Take a photo (saved to Pictures › Sidekick)")
+                }.buttonStyle(.plain).help("take a photo (saved to pictures › sidekick)")
                 Button(action: close) {
                     Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).frame(width: 30, height: 30)
                         .background(Circle().fill(.ultraThinMaterial))
@@ -414,7 +414,7 @@ private struct NotesTab: View {
                     if list.isEmpty {
                         VStack(spacing: 6) {
                             Image(systemName: "note.text").font(.system(size: 26)).foregroundStyle(.secondary)
-                            Text(search.isEmpty ? "No notes yet — press + to write one" : "No notes match “\(search)”")
+                            Text(search.isEmpty ? "no notes yet — press + to write one" : "no notes match “\(search)”")
                                 .font(.ui(.small)).foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity).padding(.top, 40)
@@ -427,11 +427,11 @@ private struct NotesTab: View {
                                     Text(n.title).font(.ui(.small, weight: .semibold)).lineLimit(1)
                                     Spacer(minLength: 0)
                                     Menu {
-                                        Button("Delete", role: .destructive) { notes.remove(n) }
+                                        Button("delete", role: .destructive) { notes.remove(n) }
                                     } label: { Image(systemName: "ellipsis") }
                                         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                                 }
-                                Text(n.body.isEmpty ? "Empty note" : n.body).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(2)
+                                Text(n.body.isEmpty ? "empty note" : n.body).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(2)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .padding(10)
@@ -445,13 +445,13 @@ private struct NotesTab: View {
                 }
                 HStack(spacing: 2) {
                     if searching {
-                        TextField("Search notes", text: $search).textFieldStyle(.plain).font(.ui(.small)).frame(width: 140)
+                        TextField("search notes", text: $search).textFieldStyle(.plain).font(.ui(.small)).frame(width: 140)
                             .padding(.leading, 10)
                             .onAppear { controller.makeKeyForTyping() }
                     }
                     barButton("magnifyingglass") { searching.toggle(); if !searching { search = "" } }
                     barButton(newestFirst ? "clock.arrow.circlepath" : "textformat") { newestFirst.toggle() }
-                        .help(newestFirst ? "Sorted by date" : "Sorted by title")
+                        .help(newestFirst ? "sorted by date" : "sorted by title")
                     barButton("plus") { editing = notes.create() }
                 }
                 .padding(4)
@@ -481,7 +481,7 @@ private struct NoteEditor: View {
                     Image(systemName: "chevron.left").font(.system(size: 12, weight: .bold)).frame(width: 28, height: 26)
                         .background(Capsule().fill(HubStyle.cardHi))
                 }.buttonStyle(.plain)
-                TextField("Title", text: $note.title).textFieldStyle(.plain).font(.ui(.title, weight: .semibold))
+                TextField("title", text: $note.title).textFieldStyle(.plain).font(.ui(.title, weight: .semibold))
                 Spacer()
                 Button(role: .destructive) { notes.remove(note); done() } label: {
                     Image(systemName: "trash").font(.system(size: 12)).frame(width: 28, height: 26)
@@ -534,13 +534,13 @@ private struct TimerTab: View {
 
             VStack(spacing: 8) {
                 HStack(spacing: 0) {
-                    segment("timer", "Countdown", !stopwatchMode) { stopwatchMode = false }
-                    segment("stopwatch", "Stopwatch", stopwatchMode) { stopwatchMode = true }
+                    segment("timer", "countdown", !stopwatchMode) { stopwatchMode = false }
+                    segment("stopwatch", "stopwatch", stopwatchMode) { stopwatchMode = true }
                 }
                 .padding(3)
                 .background(Capsule().fill(HubStyle.card))
                 if stopwatchMode {
-                    Text("The stopwatch keeps running in the notch while you work.")
+                    Text("the stopwatch keeps running in the notch while you work.")
                         .font(.ui(.small)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous).fill(HubStyle.card))
@@ -617,7 +617,7 @@ private struct SnippetsTab: View {
                     Button { adding = true } label: {
                         Image(systemName: "plus").font(.system(size: 14, weight: .bold)).frame(width: 40, height: 30)
                             .background(Capsule().fill(Color(white: 0.2)).shadow(color: .black.opacity(0.4), radius: 6, y: 2))
-                    }.buttonStyle(.plain).help("New snippet")
+                    }.buttonStyle(.plain).help("new snippet")
                 }
             }
             .frame(width: 430)
@@ -636,7 +636,7 @@ private struct SnippetsTab: View {
     private var grid: some View {
         ScrollView(showsIndicators: false) {
             if snippets.items.isEmpty {
-                Text("Save text you paste often — your address, links, IDs — and copy it with one click.")
+                Text("save text you paste often — your address, links, ids — and copy it with one click.")
                     .font(.ui(.small)).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.top, 40).padding(.horizontal, 30)
             }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
@@ -646,7 +646,7 @@ private struct SnippetsTab: View {
                             Image(systemName: s.symbol).font(.system(size: 11))
                             Text(s.title).font(.ui(.small, weight: .semibold)).lineLimit(1)
                             Spacer(minLength: 0)
-                            Menu { Button("Delete", role: .destructive) { snippets.remove(s) } } label: { Image(systemName: "ellipsis") }
+                            Menu { Button("delete", role: .destructive) { snippets.remove(s) } } label: { Image(systemName: "ellipsis") }
                                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                         }
                         Text(s.text).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1)
@@ -654,7 +654,7 @@ private struct SnippetsTab: View {
                     .padding(10)
                     .background(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous).fill(HubStyle.card))
                     .contentShape(Rectangle())
-                    .onTapGesture { snippets.copy(s); flash("Copied \(s.title)") }
+                    .onTapGesture { snippets.copy(s); flash("copied \(s.title)") }
                 }
             }
             .padding(.bottom, 40)
@@ -663,14 +663,14 @@ private struct SnippetsTab: View {
 
     private var addForm: some View {
         VStack(spacing: 8) {
-            TextField("Name (e.g. Home address)", text: $newTitle).textFieldStyle(.plain).font(.ui(.body, weight: .semibold))
+            TextField("name (e.g. home address)", text: $newTitle).textFieldStyle(.plain).font(.ui(.body, weight: .semibold))
                 .padding(8).background(RoundedRectangle(cornerRadius: Theme.Radius.small).fill(HubStyle.card))
-            TextField("Text to copy", text: $newText, axis: .vertical).textFieldStyle(.plain).font(.ui(.small)).lineLimit(3...4)
+            TextField("text to copy", text: $newText, axis: .vertical).textFieldStyle(.plain).font(.ui(.small)).lineLimit(3...4)
                 .padding(8).background(RoundedRectangle(cornerRadius: Theme.Radius.small).fill(HubStyle.card))
             HStack {
-                Button("Cancel") { adding = false; newTitle = ""; newText = "" }.buttonStyle(.plain).foregroundStyle(.secondary)
+                Button("cancel") { adding = false; newTitle = ""; newText = "" }.buttonStyle(.plain).foregroundStyle(.secondary)
                 Spacer()
-                Button("Save") { snippets.add(title: newTitle, text: newText); adding = false; newTitle = ""; newText = "" }
+                Button("save") { snippets.add(title: newTitle, text: newText); adding = false; newTitle = ""; newText = "" }
                     .buttonStyle(IslandPillButton(color: .white)).disabled(newText.isEmpty)
             }
         }
@@ -680,15 +680,15 @@ private struct SnippetsTab: View {
     private var history: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Label("Clipboard", systemImage: "list.clipboard").font(.ui(.small, weight: .semibold)).foregroundStyle(.secondary)
+                Label("clipboard", systemImage: "list.clipboard").font(.ui(.small, weight: .semibold)).foregroundStyle(.secondary)
                 Spacer()
                 if !clipboard.items.isEmpty {
-                    Button("Clear") { clipboard.clear() }.buttonStyle(.plain).font(.ui(.caption)).foregroundStyle(.secondary)
+                    Button("clear") { clipboard.clear() }.buttonStyle(.plain).font(.ui(.caption)).foregroundStyle(.secondary)
                 }
             }
             ScrollView(showsIndicators: false) {
                 if clipboard.items.isEmpty {
-                    Text("Things you copy show up here (cleared when Sidekick quits; passwords are never kept).")
+                    Text("things you copy show up here (cleared when sidekick quits; passwords are never kept).")
                         .font(.ui(.caption)).foregroundStyle(.secondary).padding(.top, 20)
                 }
                 VStack(spacing: 6) {
@@ -698,10 +698,10 @@ private struct SnippetsTab: View {
                             .padding(.horizontal, 10).padding(.vertical, 8)
                             .background(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous).fill(HubStyle.card))
                             .contentShape(Rectangle())
-                            .onTapGesture { clipboard.copy(item); flash("Copied") }
+                            .onTapGesture { clipboard.copy(item); flash("copied") }
                             .contextMenu {
-                                Button("Save as snippet") { snippets.add(title: "", text: item.text) }
-                                Button("Remove", role: .destructive) { clipboard.remove(item) }
+                                Button("save as snippet") { snippets.add(title: "", text: item.text) }
+                                Button("remove", role: .destructive) { clipboard.remove(item) }
                             }
                     }
                 }
@@ -732,8 +732,8 @@ private struct TrayTab: View {
                         .foregroundStyle(.white).frame(width: 58, height: 58)
                         .background(Circle().fill(LinearGradient(colors: [Color(red: 0.2, green: 0.6, blue: 1), Color(red: 0.0, green: 0.4, blue: 0.95)],
                                                                  startPoint: .top, endPoint: .bottom)))
-                    Text("AirDrop").font(.ui(.body, weight: .semibold))
-                    Text(shelf.items.isEmpty ? "Add files first" : "Send \(shelf.items.count) file\(shelf.items.count == 1 ? "" : "s")")
+                    Text("airdrop").font(.ui(.body, weight: .semibold))
+                    Text(shelf.items.isEmpty ? "add files first" : "send \(shelf.items.count) file\(shelf.items.count == 1 ? "" : "s")")
                         .font(.ui(.caption)).foregroundStyle(.secondary)
                 }
                 .frame(width: 170).frame(maxHeight: .infinity)
@@ -745,10 +745,10 @@ private struct TrayTab: View {
                 if shelf.items.isEmpty {
                     VStack(spacing: 6) {
                         Image(systemName: "tray.fill").font(.system(size: 20))
-                        Text("Files Tray").font(.ui(.body, weight: .semibold))
+                        Text("files tray").font(.ui(.body, weight: .semibold))
                         HStack(spacing: 3) {
-                            Text("Drag and drop files or").foregroundStyle(.secondary)
-                            Button("Upload") { pick() }.buttonStyle(.plain).underline().foregroundStyle(IslandColor.blue)
+                            Text("drag and drop files or").foregroundStyle(.secondary)
+                            Button("upload") { pick() }.buttonStyle(.plain).underline().foregroundStyle(IslandColor.blue)
                         }.font(.ui(.caption))
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -763,9 +763,9 @@ private struct TrayTab: View {
                                 .help(url.path)
                                 .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
                                 .contextMenu {
-                                    Button("Open") { NSWorkspace.shared.open(url) }
-                                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-                                    Button("Remove from tray") { shelf.remove(url) }
+                                    Button("open") { NSWorkspace.shared.open(url) }
+                                    Button("show in finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                                    Button("remove from tray") { shelf.remove(url) }
                                 }
                             }
                         }
@@ -773,8 +773,8 @@ private struct TrayTab: View {
                     }
                     .overlay(alignment: .topTrailing) {
                         HStack(spacing: 6) {
-                            Button { pick() } label: { Image(systemName: "plus") }.buttonStyle(.plain).help("Add files")
-                            Button { shelf.clear() } label: { Image(systemName: "xmark") }.buttonStyle(.plain).help("Clear tray")
+                            Button { pick() } label: { Image(systemName: "plus") }.buttonStyle(.plain).help("add files")
+                            Button { shelf.clear() } label: { Image(systemName: "xmark") }.buttonStyle(.plain).help("clear tray")
                         }
                         .font(.ui(.caption, weight: .bold)).foregroundStyle(.secondary).padding(10)
                     }
@@ -806,16 +806,16 @@ private struct HubSettingsTab: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(spacing: 8) {
-                toggle("music.note", "Now playing & media keys", bind(\.islandMedia))
-                toggle("timer", "Timers & meetings", bind(\.islandTimers))
-                toggle("bolt.fill", "Battery, calls & recording", bind(\.islandSystem))
+                toggle("music.note", "now playing & media keys", bind(\.islandMedia))
+                toggle("timer", "timers & meetings", bind(\.islandTimers))
+                toggle("bolt.fill", "battery, calls & recording", bind(\.islandSystem))
             }
             VStack(spacing: 8) {
-                toggle("tray.fill", "File tray", bind(\.islandShelf))
-                toggle("cursorarrow.rays", "Open on hover", bind(\.peekOnHover))
+                toggle("tray.fill", "file tray", bind(\.islandShelf))
+                toggle("cursorarrow.rays", "open on hover", bind(\.peekOnHover))
                 HStack(spacing: 8) {
                     settingsButton("sparkles", "AI & free keys", tab: "ai")
-                    settingsButton("gearshape.fill", "All settings…", tab: nil)
+                    settingsButton("gearshape.fill", "all settings…", tab: nil)
                 }
             }
         }

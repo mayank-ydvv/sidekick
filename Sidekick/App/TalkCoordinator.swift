@@ -150,7 +150,7 @@ final class TalkCoordinator {
         } catch {
             Log.audio.error("audio start failed: \(error.localizedDescription, privacy: .public)")
             // Never fail silently: say so (the next press rebuilds the audio engine again).
-            show(message: "I can't hear the microphone right now — check Sound settings, then try again")
+            show(message: "i can't hear the microphone right now — check sound settings, then try again")
             return
         }
         // Warm the TLS connection while the user is still talking.

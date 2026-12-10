@@ -110,7 +110,7 @@ struct IslandClosedView: View {
                     Text("\(max(1, Int(ceil(start.timeIntervalSince(ctx.date) / 60)))) min").foregroundStyle(IslandColor.red)
                 }.font(.ui(.small, weight: .semibold).monospacedDigit())
             case .recording:
-                Text("REC").font(.ui(.caption, weight: .bold)).foregroundStyle(IslandColor.red)
+                Text("rec").font(.ui(.caption, weight: .bold)).foregroundStyle(IslandColor.red)
             }
         }
     }
@@ -156,7 +156,7 @@ struct IslandClosedView: View {
                 Image(systemName: symbol).font(.system(size: 17)).foregroundStyle(.white)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(name).font(.ui(.body, weight: .semibold)).lineLimit(1)
-                    Text(connected ? "Connected" : "Disconnected").font(.ui(.caption)).foregroundStyle(.secondary)
+                    Text(connected ? "connected" : "disconnected").font(.ui(.caption)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 6)
                 if let battery {
@@ -165,24 +165,24 @@ struct IslandClosedView: View {
                 }
             case .focus(let name, let on):
                 Image(systemName: Self.focusSymbol(name)).foregroundStyle(IslandColor.purple).font(.system(size: 16))
-                Text(name).font(.ui(.body, weight: .semibold)).lineLimit(1)
+                Text(name.lowercased()).font(.ui(.body, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 6)
-                Text(on ? "On" : "Off").font(.ui(.body, weight: .semibold)).foregroundStyle(on ? IslandColor.purple : .secondary)
+                Text(on ? "on" : "off").font(.ui(.body, weight: .semibold)).foregroundStyle(on ? IslandColor.purple : .secondary)
             case .timerDone(let label):
                 Image(systemName: "timer").foregroundStyle(IslandColor.orange).font(.system(size: 16, weight: .semibold))
-                Text("Timer done").font(.ui(.body, weight: .semibold))
+                Text("timer done").font(.ui(.body, weight: .semibold))
                 Text(label).font(.ui(.small)).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 6)
-                Button("Stop") { hub.dismissAlert() }.buttonStyle(IslandPillButton(color: IslandColor.orange))
+                Button("stop") { hub.dismissAlert() }.buttonStyle(IslandPillButton(color: IslandColor.orange))
             case .meetingNow(let title, let url):
                 Image(systemName: "calendar").foregroundStyle(IslandColor.red).font(.system(size: 16, weight: .semibold))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.ui(.body, weight: .semibold)).lineLimit(1)
-                    Text("Starting now").font(.ui(.caption)).foregroundStyle(.secondary)
+                    Text("starting now").font(.ui(.caption)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 6)
                 if let url {
-                    Button("Join") { NSWorkspace.shared.open(url); hub.dismissAlert() }.buttonStyle(IslandPillButton(color: IslandColor.green))
+                    Button("join") { NSWorkspace.shared.open(url); hub.dismissAlert() }.buttonStyle(IslandPillButton(color: IslandColor.green))
                 }
             case .shelf(let count):
                 Image(systemName: "tray.full.fill").foregroundStyle(IslandColor.blue).font(.system(size: 15))
@@ -219,7 +219,7 @@ struct IslandCardsView: View {
             if !hub.shelf.items.isEmpty || hub.dragActive { ShelfCard(shelf: hub.shelf, dropping: hub.dragActive) }
             Spacer(minLength: 0)
             Button(action: openChat) {
-                Label("Chat with Sidekick", systemImage: "bubble.left.fill").font(.ui(.small, weight: .medium))
+                Label("chat with sidekick", systemImage: "bubble.left.fill").font(.ui(.small, weight: .medium))
             }
             .buttonStyle(.plain).foregroundStyle(.secondary)
         }
@@ -237,12 +237,12 @@ struct IslandCardsView: View {
                      subtitle: { d in TimerStore.clock(d.timeIntervalSince(since)) })
         case .meeting(let title, let start, let url):
             InfoCard(symbol: "calendar", color: IslandColor.red, title: title,
-                     subtitle: { d in "Starts in \(max(1, Int(ceil(start.timeIntervalSince(d) / 60)))) min" }) {
-                if let url { Button("Join") { NSWorkspace.shared.open(url) }.buttonStyle(IslandPillButton(color: IslandColor.green)) }
+                     subtitle: { d in "starts in \(max(1, Int(ceil(start.timeIntervalSince(d) / 60)))) min" }) {
+                if let url { Button("join") { NSWorkspace.shared.open(url) }.buttonStyle(IslandPillButton(color: IslandColor.green)) }
             }
         case .recording:
-            InfoCard(symbol: "record.circle", color: IslandColor.red, title: "Screen recording", subtitle: { _ in "Recording your screen" }) {
-                Button("Stop") {
+            InfoCard(symbol: "record.circle", color: IslandColor.red, title: "screen recording", subtitle: { _ in "recording your screen" }) {
+                Button("stop") {
                     // ⌘⌃Esc stops a ⇧⌘5 screen recording.
                     Task { await TextInserter.keystroke(53, [.maskCommand, .maskControl]) }
                 }.buttonStyle(IslandPillButton(color: IslandColor.red))
@@ -267,7 +267,7 @@ private struct MediaCard: View {
                     Spacer(minLength: 8)
                     if let id = t.bundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
                         Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 18, height: 18)
-                            .help("Open \(url.deletingPathExtension().lastPathComponent)")
+                            .help("open \(url.deletingPathExtension().lastPathComponent)")
                             .onTapGesture { np.openSourceApp() }
                     }
                     MusicBars(color: Color(nsColor: t.tint), playing: t.playing)
@@ -421,7 +421,7 @@ private struct ShelfCard: View {
         HStack(spacing: 10) {
             if shelf.items.isEmpty {
                 Image(systemName: "tray.and.arrow.down.fill").font(.system(size: 18)).foregroundStyle(IslandColor.blue)
-                Text("Drop files here to keep them handy").font(.ui(.small, weight: .medium)).foregroundStyle(.secondary)
+                Text("drop files here to keep them handy").font(.ui(.small, weight: .medium)).foregroundStyle(.secondary)
                 Spacer()
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -434,17 +434,17 @@ private struct ShelfCard: View {
                             .help(url.path)
                             .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
                             .contextMenu {
-                                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-                                Button("Remove from shelf") { shelf.remove(url) }
+                                Button("show in finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                                Button("remove from shelf") { shelf.remove(url) }
                             }
                         }
                     }
                 }
                 VStack(spacing: 6) {
                     Button { shelf.airDrop() } label: { Image(systemName: "airplayaudio").font(.system(size: 13, weight: .semibold)) }
-                        .buttonStyle(.plain).help("AirDrop")
+                        .buttonStyle(.plain).help("airdrop")
                     Button { shelf.clear() } label: { Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)) }
-                        .buttonStyle(.plain).help("Clear shelf")
+                        .buttonStyle(.plain).help("clear shelf")
                 }
                 .foregroundStyle(.secondary)
             }

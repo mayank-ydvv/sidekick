@@ -88,14 +88,14 @@ final class NeuralTTS {
 
     /// Soft female Kokoro voices (speaker ids of kokoro-multi-lang-v1_0).
     static let voices: [VoiceOption] = [
-        .init(name: "af_heart", label: "Heart — warm & soft", sid: 3),
-        .init(name: "af_bella", label: "Bella — gentle, expressive", sid: 2),
-        .init(name: "af_nicole", label: "Nicole — breathy, calm", sid: 6),
-        .init(name: "af_sky", label: "Sky — light & airy", sid: 10),
-        .init(name: "af_sarah", label: "Sarah — clear & friendly", sid: 9),
-        .init(name: "af_aoede", label: "Aoede — smooth", sid: 1),
-        .init(name: "bf_emma", label: "Emma — soft British", sid: 21),
-        .init(name: "bf_lily", label: "Lily — light British", sid: 23),
+        .init(name: "af_heart", label: "heart — warm & soft", sid: 3),
+        .init(name: "af_bella", label: "bella — gentle, expressive", sid: 2),
+        .init(name: "af_nicole", label: "nicole — breathy, calm", sid: 6),
+        .init(name: "af_sky", label: "sky — light & airy", sid: 10),
+        .init(name: "af_sarah", label: "sarah — clear & friendly", sid: 9),
+        .init(name: "af_aoede", label: "aoede — smooth", sid: 1),
+        .init(name: "bf_emma", label: "emma — soft british", sid: 21),
+        .init(name: "bf_lily", label: "lily — light british", sid: 23),
     ]
     nonisolated static let defaultVoice = "af_heart"
 

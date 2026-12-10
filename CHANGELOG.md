@@ -489,3 +489,4 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 
 ## 0.17.0 — A cleaner look
 - One look everywhere: five text sizes (nothing below 11 pt, so small print stays readable), shared colours for success / warning / error, and the same corner radii on every card (`UI/Theme.swift`).
+- Everything is lowercase now, matching the rest of the app: the notch hub, the Dynamic Island, weather, timers, the chat, voice names and error messages. Names of people, apps, files and songs keep their own spelling.

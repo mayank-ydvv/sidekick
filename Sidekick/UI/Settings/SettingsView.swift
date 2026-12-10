@@ -79,7 +79,7 @@ private struct GeneralTab: View {
                 Toggle("charging, battery, calls, mic & camera, screen recording", isOn: $s.data.islandSystem)
                 Toggle("file shelf (drag files onto the notch)", isOn: $s.data.islandShelf)
                 if !SystemWatchers.focusReadable {
-                    Text("Focus mode changes need Full Disk Access for Sidekick (Privacy & Security).")
+                    Text("focus mode changes need full disk access for sidekick (privacy & security).")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -157,7 +157,7 @@ private struct VoiceTab: View {
                         ForEach(NeuralTTS.voices) { Text($0.label).tag($0.name) }
                     }
                     if NeuralTTS.hindiInstalled {
-                        LabeledContent("hindi replies") { Text("Priyamvada (soft, Indian)") }
+                        LabeledContent("hindi replies") { Text("priyamvada (soft, indian)") }
                     }
                 } else {
                     Picker("voice", selection: $s.data.ttsVoiceID) {

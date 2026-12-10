@@ -16,11 +16,11 @@ final class NotchUIState {
         var label: String {
             switch self {
             case .none: ""
-            case .listening: "Listening"
-            case .thinking: "Thinking"
-            case .speaking: "Speaking"
-            case .dictating: "Dictating"
-            case .working: "Working"
+            case .listening: "listening"
+            case .thinking: "thinking"
+            case .speaking: "speaking"
+            case .dictating: "dictating"
+            case .working: "working"
             case .message(let m): m
             }
         }

@@ -149,7 +149,7 @@ final class MeetingWatcher {
             .sorted { $0.startDate < $1.startDate }.first
         guard let e = next else { hub.setMeeting(nil); return }
         let join = Self.joinURL(e)
-        let title = e.title ?? "Meeting"
+        let title = e.title ?? "meeting"
         if e.startDate <= now.addingTimeInterval(5) {
             hub.setMeeting(nil)
             let key = (e.eventIdentifier ?? title) + "\(e.startDate.timeIntervalSince1970)"
