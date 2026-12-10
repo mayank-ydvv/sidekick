@@ -65,6 +65,13 @@ final class AICommandsTests: XCTestCase {
         XCTAssertNil(round.aiCommands[1].chord)
     }
 
+    func testSecretClipboardsAreNeverUsed() {
+        XCTAssertEqual(AICommands.safeClipboard("meeting notes", types: ["public.utf8-plain-text"]), "meeting notes")
+        XCTAssertNil(AICommands.safeClipboard("hunter2", types: ["public.utf8-plain-text", "org.nspasteboard.ConcealedType"]))
+        XCTAssertNil(AICommands.safeClipboard("4111 1111 1111 1111", types: ["public.utf8-plain-text"]))
+        XCTAssertNil(AICommands.safeClipboard(nil, types: []))
+    }
+
     func testSystemPromptsMatchOutput() {
         XCTAssertTrue(AICommands.system(for: AICommand.defaults[0]).contains("ONLY the rewritten text"))
         XCTAssertTrue(AICommands.system(for: AICommand.defaults[3]).contains("Answer directly"))

@@ -111,6 +111,13 @@ enum AICommands {
         return nil
     }
 
+    /// Clipboard text that's fine to send: not marked secret by a password manager, and not a card number or code.
+    static func safeClipboard(_ text: String?, types: [String]) -> String? {
+        let secret: Set<String> = ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType", "com.agilebits.onepassword"]
+        guard let text, types.allSatisfy({ !secret.contains($0) }), !ComputerUse.looksSensitive(text) else { return nil }
+        return text
+    }
+
     static func command(for chord: KeyChord, in commands: [AICommand]) -> AICommand? {
         commands.first { $0.enabled && $0.chord == chord && !$0.instruction.trimmingCharacters(in: .whitespaces).isEmpty }
     }
@@ -210,7 +217,8 @@ final class AICommandRunner {
         }
         guard !Task.isCancelled else { return }
         guard let plan = AICommands.plan(output: c.output, selection: selection, copied: copied,
-                                         clipboard: NSPasteboard.general.string(forType: .string)) else {
+                                         clipboard: AICommands.safeClipboard(NSPasteboard.general.string(forType: .string),
+                                                                             types: (NSPasteboard.general.types ?? []).map(\.rawValue))) else {
             onHint?("select some text first, then press the keys again")
             return
         }
