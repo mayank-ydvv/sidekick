@@ -47,5 +47,11 @@ if [[ "$1" == "install" ]]; then
   echo "installed: /Applications/Sidekick.app"
 else
   xcodebuild -project Sidekick.xcodeproj -scheme Sidekick -configuration "$CONFIG" -derivedDataPath "$DD" "${@:-build}"
+  # Plain builds get the same stable identity as the installed app, so running them never asks for
+  # permissions (Bluetooth, location, microphone…) again. Test runs keep Xcode's own signing.
+  if [[ -z "$1" || "$1" == "build" ]] && security find-identity -p codesigning | grep -q '"Sidekick Dev"'; then
+    codesign --force --deep --timestamp=none --entitlements Sidekick/Sidekick.entitlements --sign "Sidekick Dev" "$APP" 2>/dev/null \
+      && echo "signed with 'Sidekick Dev' (same permissions as the installed app)"
+  fi
   echo "app: $APP"
 fi
