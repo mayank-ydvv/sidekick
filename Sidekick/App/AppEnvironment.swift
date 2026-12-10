@@ -632,6 +632,12 @@ final class AppEnvironment {
                 let samples = VAD.trimSilence(self.audio.stop())
                 guard samples.count > 4000 else { return nil }
                 let lang = self.settings.data.language.isEmpty ? nil : self.settings.data.language
+                // Same listening as voice and dictation: Groq when it's on, the on-device model otherwise.
+                if let cloud = await GroqSTT.tryTranscribe(samples, enabled: self.settings.data.cloudListening, language: lang,
+                                                           prompt: self.dictionary.promptWords) {
+                    return TalkCoordinator.cleanTranscript(cloud)
+                }
+                guard await self.stt.isReady else { return nil }
                 let raw = try? await self.stt.transcribe(samples, language: lang, prompt: self.dictionary.promptWords)
                 return raw.map(TalkCoordinator.cleanTranscript)
             },
