@@ -7,15 +7,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Unit tests use the app as host; don't start hotkeys, downloads or windows.
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return }
-        if let files = UserDefaults.standard.string(forKey: "sttProbe") {
+        if let files = LaunchFlags.string("sttProbe") {
             Task { await STTProbe.run(env: env, files: files.split(separator: ",").map(String.init)) }
             return
         }
-        if UserDefaults.standard.bool(forKey: "memoryProbe") {
+        if LaunchFlags.bool("memoryProbe") {
             Task { await MemoryProbe.run(env: env) }
             return
         }
-        if UserDefaults.standard.bool(forKey: "requestCalendar") {
+        if LaunchFlags.bool("requestCalendar") {
             // Hidden: ask for Calendar + Reminders access now (the system shows its own Allow dialogs).
             Task { @MainActor in
                 NSApp.activate(ignoringOtherApps: true)
@@ -28,29 +28,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
-        if let q = UserDefaults.standard.string(forKey: "searchProbe") {
+        if let q = LaunchFlags.string("searchProbe") {
             Task { await SearchProbe.run(env: env, query: q) }
             return
         }
-        if let t = UserDefaults.standard.string(forKey: "replaceProbe") {
+        if let t = LaunchFlags.string("replaceProbe") {
             ReplaceProbe.text = String(decoding: Array(t.utf8), as: UTF8.self)
             Task { await ReplaceProbe.run() }
             return
         }
-        if UserDefaults.standard.bool(forKey: "healthProbe") {
+        if LaunchFlags.bool("healthProbe") {
             Task { await HealthProbe.run(env: env) }
             return
         }
-        if UserDefaults.standard.bool(forKey: "ocrProbe") {
+        if LaunchFlags.bool("ocrProbe") {
             Task { await OCRProbe.run(env: env) }
             return
         }
-        if let t = UserDefaults.standard.string(forKey: "typeProbe") {
+        if let t = LaunchFlags.string("typeProbe") {
             TypeProbe.text = String(decoding: Array(t.utf8), as: UTF8.self)
             Task { await TypeProbe.run() }
             return
         }
-        if UserDefaults.standard.bool(forKey: "pasteProbe") {
+        if LaunchFlags.bool("pasteProbe") {
             // Pastes a fake (invalid) Groq-shaped key into the real Settings → ai & keys groq box with ⌘V and reports
             // what the field and the save flow did. The clipboard is restored afterwards.
             env.showSettings(tab: "ai")
@@ -59,13 +59,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
-        if let q = UserDefaults.standard.string(forKey: "chatProbe") {
+        if let q = LaunchFlags.string("chatProbe") {
             ChatProbe.questions = String(decoding: Array(q.utf8), as: UTF8.self).components(separatedBy: "|")
             Task { await ChatProbe.run(env: env) }
             return
         }
-        if UserDefaults.standard.bool(forKey: "ttsCheck") { Task { await TTSCheck.run() }; return }
-        if UserDefaults.standard.bool(forKey: "keychainProbe") {
+        if LaunchFlags.bool("ttsCheck") { Task { await TTSCheck.run() }; return }
+        if LaunchFlags.bool("keychainProbe") {
             // Writes, reads back and deletes a throwaway item (checks new Keychain entries can be created).
             let acct = "selftest-probe"
             let wrote = Keychain.set("probe-value", for: acct)
@@ -75,38 +75,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             for k in ProviderKind.allCases { print("KEYCHAIN \(k.name) key present=\(Keychain.get(k.keychainAccount) != nil)") }
             fflush(stdout); exit(0)
         }
-        if let q = UserDefaults.standard.string(forKey: "talkProbe") {
+        if let q = LaunchFlags.string("talkProbe") {
             // Handed over via a static (passing the string into the async call crashed in optimized builds).
             TalkProbe.question = String(decoding: Array(q.utf8), as: UTF8.self)
             Task { await TalkProbe.run(env: env) }
             return
         }
-        if let prefix = UserDefaults.standard.string(forKey: "voiceProbe") {
+        if let prefix = LaunchFlags.string("voiceProbe") {
             Task { await VoiceProbe.run(prefix: prefix) }
             return
         }
-        if UserDefaults.standard.bool(forKey: "langProbe") {
+        if LaunchFlags.bool("langProbe") {
             Task { await LangProbe.run(env: env) }
             return
         }
-        if UserDefaults.standard.bool(forKey: "uiTest") {
+        if LaunchFlags.bool("uiTest") {
             Task { await UITest.run(env: env) }
             return
         }
-        if UserDefaults.standard.bool(forKey: "geminiProbe") {
+        if LaunchFlags.bool("geminiProbe") {
             Task { await GeminiProbe.run(env: env) }
             return
         }
-        if UserDefaults.standard.bool(forKey: "featureTest") {
+        if LaunchFlags.bool("featureTest") {
             Task { await FeatureTest.run(env: env) }
             return
         }
-        if UserDefaults.standard.bool(forKey: "selfTest") {
+        if LaunchFlags.bool("selfTest") {
             Task { await SelfTest.run(env: env) }
             return
         }
         #if DEBUG
-        if let path = UserDefaults.standard.string(forKey: "benchWhisper") {
+        if let path = LaunchFlags.string("benchWhisper") {
             Task { await WhisperBench.run(path: path, model: env.settings.data.whisperModel, stt: env.stt) }
             return
         }
@@ -114,7 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         env.launch()
         // Hidden (visual checks): with `-pointDemo YES`, posting the distributed notification
         // "com.mayankyadav.sidekick.pointDemo" makes the buddy point at the Apple menu.
-        if UserDefaults.standard.bool(forKey: "pointDemo") {
+        if LaunchFlags.bool("pointDemo") {
             DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.mayankyadav.sidekick.pointDemo"),
                                                                 object: nil, queue: .main) { [env] _ in
                 MainActor.assumeIsolated { env.coordinator.overlay.demo() }

@@ -141,7 +141,7 @@ final class NeuralTTS {
     private var nextBufferID = 0
     /// The voice model (~450 MB) is freed after this long without speech, and reloaded when the user starts talking.
     static var unloadAfter: TimeInterval {
-        let v = UserDefaults.standard.double(forKey: "voiceUnloadAfter")   // hidden, for testing
+        let v = LaunchFlags.double("voiceUnloadAfter")   // hidden, for testing
         return v > 0 ? v : 600
     }
 

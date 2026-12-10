@@ -233,8 +233,8 @@ enum GeminiProbe {
                 .filter { $0.contains("flash") || $0.contains("pro") }
             print("PROBE models: " + names.joined(separator: ", "))
         }
-        if UserDefaults.standard.bool(forKey: "probeLatency") {
-            let candidates = (UserDefaults.standard.string(forKey: "probeModels") ?? "").split(separator: ",").map(String.init)
+        if LaunchFlags.bool("probeLatency") {
+            let candidates = (LaunchFlags.string("probeModels") ?? "").split(separator: ",").map(String.init)
             for m in candidates {
                 for think in [nil, "minimal", "low"] as [String?] {
                     var req = URLRequest(url: URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(m):streamGenerateContent?alt=sse")!)
@@ -384,11 +384,11 @@ enum TalkProbe {
     @inline(never)
     static func run(env: AppEnvironment) async {
         let question = Self.question
-        let aloud = UserDefaults.standard.bool(forKey: "talkAloud")
+        let aloud = LaunchFlags.bool("talkAloud")
         env.coordinator.silenced = !aloud
         env.coordinator.onTurnFinished = nil
         // -probeFakeFreeKey groq: a provider with a rejected key, to check the hand-off to the next provider / Gemini.
-        if let k = UserDefaults.standard.string(forKey: "probeFakeFreeKey"), let kind = ProviderKind(rawValue: k) {
+        if let k = LaunchFlags.string("probeFakeFreeKey"), let kind = ProviderKind(rawValue: k) {
             env.providers.update([.init(kind: kind, key: "invalid-test-key", model: kind.defaultModel)])
         }
         if aloud { env.coordinator.prewarm(); try? await Task.sleep(nanoseconds: 3_000_000_000) }
@@ -414,7 +414,7 @@ enum TalkProbe {
                 print("TALK #\(i) agent \(env.agent.status): " + env.agent.steps.map(\.title).joined(separator: " | "))
             }
             try? await Task.sleep(nanoseconds: 1_500_000_000)   // let typing/replacing (async) finish before exiting
-            if UserDefaults.standard.bool(forKey: "talkOnce"), !isConversation { print("TALK DONE"); fflush(stdout); exit(0) }
+            if LaunchFlags.bool("talkOnce"), !isConversation { print("TALK DONE"); fflush(stdout); exit(0) }
             print("TALK #\(i) timings \(env.state.timings.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))")
             fflush(stdout)
         }
@@ -484,14 +484,14 @@ enum STTProbe {
         for _ in 0..<120 where !(await env.stt.isReady) { try? await Task.sleep(nanoseconds: 250_000_000) }
         let silence = [Float](repeating: 0, count: 9_600)
         // -sttGroqDown YES: pretend Groq just failed, to check the on-device fallback.
-        if UserDefaults.standard.bool(forKey: "sttGroqDown") { GroqSTT.health.failed(GroqSTT.Failure.http(503, "probe")) }
+        if LaunchFlags.bool("sttGroqDown") { GroqSTT.health.failed(GroqSTT.Failure.http(503, "probe")) }
         for path in files {
             guard let clip = load(path) else { print("STT \(path): can't read"); continue }
             for gain: Float in [1.0, 0.25] {
                 let samples = silence + clip.map { $0 * gain } + silence
                 let out = await env.coordinator.transcribeForProbe(samples)
                 print("STT \((path as NSString).lastPathComponent) gain=\(gain): \(out)")
-                if gain == 1.0, UserDefaults.standard.bool(forKey: "sttCompare") {
+                if gain == 1.0, LaunchFlags.bool("sttCompare") {
                     let trimmed = TalkCoordinator.padShort(VAD.trimSilence(samples), to: 1.5)
                     let hinted = (try? await env.stt.transcribe(trimmed, language: nil, prompt: "Sidekick, Hey Sidekick.")) ?? "(error)"
                     print("STT   local+hint: \(hinted)")

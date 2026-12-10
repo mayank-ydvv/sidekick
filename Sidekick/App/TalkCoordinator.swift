@@ -218,7 +218,7 @@ final class TalkCoordinator {
         state.transcript = text
         state.reply = ""
         bubble.show(near: overlay.buddyPoint)
-        let shot = UserDefaults.standard.bool(forKey: "probeNoShot") ? nil : try? await capturer.capture(readBrowserURL: settings.data.readBrowserURL)
+        let shot = LaunchFlags.bool("probeNoShot") ? nil : try? await capturer.capture(readBrowserURL: settings.data.readBrowserURL)
         await ask(userText: text, shot: shot, inked: false)
     }
 
@@ -323,7 +323,7 @@ final class TalkCoordinator {
         let trimmed = VAD.trimSilence(samples)
         let secs = String(format: "%.2fs", Double(trimmed.count) / AudioCapture.sampleRate)
         guard trimmed.count >= Int(AudioCapture.sampleRate * 0.25) else { return "trimmed to \(secs) → DIDN'T CATCH (too short)" }
-        let hint = UserDefaults.standard.string(forKey: "sttHint")
+        let hint = LaunchFlags.string("sttHint")
         let raw = (try? await transcribeUtterance(trimmed, prompt: hint)) ?? "(error)"
         let text = Self.cleanTranscript(raw)
         return "trimmed to \(secs) · whisper=\"\(raw)\" · cleaned=\"\(text)\"" + (text.count >= 2 ? "" : " → DIDN'T CATCH")
