@@ -13,6 +13,11 @@ speech-to-text) runs locally.
 macOS 14.2+ on Apple silicon · free · updates itself · [all releases](https://github.com/mayank-ydvv/sidekick/releases) ·
 [first-launch steps](#download)
 
+<p align="center">
+  <img src="docs/demo.gif" width="800" alt="Demo: asking out loud from the notch, hovering the notch, a chat answer streaming in, and a one-key summary of selected text">
+  <br><sub>Ask out loud, hover the notch, chat, and run AI commands on selected text. (Drawn by the app with sample data.)</sub>
+</p>
+
 ---
 
 ## Screenshots
@@ -50,7 +55,7 @@ macOS 14.2+ on Apple silicon · free · updates itself · [all releases](https:/
   </tr>
 </table>
 
-<sub>Screenshots use sample data. Retake them with `./scripts/readme-shots.sh`.</sub>
+<sub>The demo and screenshots use sample data. Retake them with `./scripts/readme-shots.sh`.</sub>
 
 ---
 

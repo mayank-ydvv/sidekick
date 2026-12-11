@@ -1,11 +1,11 @@
 #!/bin/zsh
-# Retakes the README screenshots in docs/screenshots with made-up sample data.
+# Retakes the README screenshots (docs/screenshots) and demo GIF (docs/demo.gif) with made-up sample data.
 # Runs the installed app in a throwaway home folder, so your real chats, notes, keys and settings are never used.
 set -euo pipefail
 cd "${0:a:h}/.."
 APP=/Applications/Sidekick.app
-HOME_DIR=$(mktemp -d) OUT=$(mktemp -d)
-trap 'rm -rf "$HOME_DIR" "$OUT"' EXIT
+HOME_DIR=$(mktemp -d) OUT=$(mktemp -d) GIF_HOME=$(mktemp -d) GIF_OUT=$(mktemp -d)
+trap 'rm -rf "$HOME_DIR" "$OUT" "$GIF_HOME" "$GIF_OUT"' EXIT
 running=$(pgrep -xq Sidekick && echo yes || echo no)
 osascript -e 'quit app "Sidekick"' 2>/dev/null || true; sleep 2
 CFFIXED_USER_HOME="$HOME_DIR" perl -e 'alarm 90; exec @ARGV' "$APP/Contents/MacOS/Sidekick" -readmeShots "$OUT" 2>/dev/null | grep '^README'
@@ -19,5 +19,8 @@ let dst = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString
 CGImageDestinationAddImage(dst, out, nil); CGImageDestinationFinalize(dst)
 SWIFT
 mkdir -p docs/screenshots && cp "$OUT"/*.png docs/screenshots/
+# The GIF gets its own fresh home (its sample chat has no answer yet: it streams in).
+CFFIXED_USER_HOME="$GIF_HOME" perl -e 'alarm 150; exec @ARGV' "$APP/Contents/MacOS/Sidekick" -readmeGif "$GIF_OUT" 2>/dev/null | grep '^README'
+cp "$GIF_OUT/demo.gif" docs/demo.gif
 [[ $running == yes ]] && open -a "$APP"
-echo "updated docs/screenshots"
+echo "updated docs/screenshots and docs/demo.gif"

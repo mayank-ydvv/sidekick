@@ -466,7 +466,8 @@ final class NotchController {
             }
         }
         scheduleShrink(to: to, after: opening ? 0.75 : 0.5)
-        if focus || target != .peek {
+        // (Never in demo mode: the README capture runs offscreen while you work, and must not take your typing.)
+        if focus || target != .peek, !DemoMode.active {
             panel.makeKey()
         }
         if focus, target != .peek { ui.wantsTyping = true }

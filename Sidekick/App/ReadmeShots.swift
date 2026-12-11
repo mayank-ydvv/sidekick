@@ -72,7 +72,27 @@ enum ReadmeShots {
         exit(0)
     }
 
-    private static func seed(_ env: AppEnvironment) async {
+    static let swiftAnswer = """
+        It means you're passing an **optional** string where a plain `String` is required. The value might be `nil`, and the function can't accept that.
+
+        Unwrap it first. Either give it a fallback:
+
+        ```swift
+        greet(name ?? "friend")
+        ```
+
+        or only call it when there's a value:
+
+        ```swift
+        if let name {
+            greet(name)
+        }
+        ```
+
+        Avoid `name!` unless you're sure it can never be `nil`: it crashes if it is.
+        """
+
+    static func seed(_ env: AppEnvironment, answerSwiftQuestion: Bool = true) async {
         env.hub.weather.showDemo(.init(temp: 22, high: 25, low: 16, code: 1, city: "lisbon", updated: Date()))
         env.island.nowPlaying.showDemo(.init(title: "Golden Hour", artist: "Sample Artist", album: "Demo Album", duration: 214,
                                              elapsed: 83, updated: Date(), rate: 0, playing: false, bundleID: "com.apple.Music",
@@ -95,28 +115,11 @@ enum ReadmeShots {
             ("draft a reply to the team", [("user", "draft a friendly reply saying i'll review it tomorrow"), ("assistant", "Thanks for sending this over! I'll take a proper look tomorrow morning.")]),
             ("explain this swift error", [
                 ("user", "what does this error mean? cannot convert value of type 'String?' to expected argument type 'String'"),
-                ("assistant", """
-                It means you're passing an **optional** string where a plain `String` is required. The value might be `nil`, and the function can't accept that.
-
-                Unwrap it first. Either give it a fallback:
-
-                ```swift
-                greet(name ?? "friend")
-                ```
-
-                or only call it when there's a value:
-
-                ```swift
-                if let name {
-                    greet(name)
-                }
-                ```
-
-                Avoid `name!` unless you're sure it can never be `nil`: it crashes if it is.
-                """),
+                ("assistant", swiftAnswer),
             ]),
         ]
-        for (title, messages) in chats {
+        for (title, var messages) in chats {
+            if !answerSwiftQuestion, title.hasPrefix("explain") { messages = Array(messages.prefix(1)) }
             guard let c = try? await env.db.createConversation(title: title), let cid = c.id else { continue }
             for (role, text) in messages {
                 _ = try? await env.db.addMessage(MessageRecord(conversationId: cid, role: role, text: text,
@@ -134,9 +137,9 @@ enum ReadmeShots {
         }
     }
 
-    private static func settle(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+    static func settle(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
 
-    private static func save(_ view: NSView?, _ name: String, _ dir: URL) {
+    static func save(_ view: NSView?, _ name: String, _ dir: URL) {
         guard let view, view.bounds.width > 0, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
             print("README \(name): no view"); return
         }
