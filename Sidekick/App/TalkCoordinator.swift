@@ -77,6 +77,8 @@ final class TalkCoordinator {
     private var inkStrokes: [[CGPoint]] = []
     /// Where the user's marks were (0–1000 screenshot box), told to the AI with the question.
     private var inkArea: String?
+    /// This turn's "where is X" text and everything read off the screen, for snapping AI circles onto it.
+    private var turnFind: (query: String, lines: [ScreenTextLine])?
 
     // Timing marks (systemUptime seconds)
     private var tArmed: TimeInterval = 0
@@ -146,6 +148,7 @@ final class TalkCoordinator {
         // Barge-in: stop anything in flight before listening again.
         if pipeline != nil || tts.isSpeaking { cancelAll() }
         overlay.clearAnnotations()
+        turnFind = nil
         audio.onLevel = { [weak state] lvl in state?.level = lvl }
         do {
             try audio.start()
@@ -429,8 +432,21 @@ final class TalkCoordinator {
         }
 
         // "where is checkout written?": find it with OCR and circle it right away (no AI round trip).
+        turnFind = nil
         if !waitingForAnswer, let query = FindText.query(text), let shot = await capture?.value, !Task.isCancelled {
-            let hits = FindText.find(query, in: shot.text)
+            var lines = shot.text
+            var hits = FindText.find(query, in: lines)
+            if hits.isEmpty {
+                // Small text (a thumbnail, a sidebar) can be unreadable in the shrunk screenshot: read it at full size.
+                let t0 = now
+                if let full = try? await capturer.captureForReading(), !Task.isCancelled {
+                    lines = await Task.detached(priority: .userInitiated) { ScreenText.read(full) }.value
+                    hits = FindText.find(query, in: lines)
+                }
+                state.timings["full-size read"] = Int((now - t0) * 1000)
+            }
+            // If the AI ends up answering, its circles snap onto this text.
+            turnFind = (query, lines)
             if let first = hits.first {
                 Log.app.notice("found on screen: \(hits.count) match(es)")
                 overlay.clearAnnotations()
@@ -759,6 +775,21 @@ final class TalkCoordinator {
         switch tag {
         case .point, .circle, .arrow, .highlight:
             guard let mapper = screen?.mapper else { return nil }
+            // "where is X": put the circle exactly on the words OCR found nearest the AI's spot.
+            if let find = turnFind, !teaching.isActive {
+                var spot: (y: Double, x: Double, label: String?)?
+                if case .point(let y, let x, let label) = tag { spot = (y, x, label) }
+                if case .circle(let y, let x, _, let label) = tag { spot = (y, x, label) }
+                if let s = spot {
+                    let box = FindText.snap(query: find.query, nearY: s.y, x: s.x, in: find.lines)
+                        ?? s.label.flatMap { FindText.snap(query: $0, nearY: s.y, x: s.x, in: find.lines, maxDistance: 150) }
+                    if let box {
+                        Log.app.notice("ai circle snapped onto the text on screen")
+                        overlay.circle(FindText.screenRect(box, mapper: mapper), label: nil)
+                        return nil
+                    }
+                }
+            }
             if state.timings["release→first annotation"] == nil {
                 state.timings["release→first annotation"] = Int((now - tReleased) * 1000)
             }
@@ -850,6 +881,7 @@ final class TalkCoordinator {
         hideWork?.cancel()
         if !state.bubbleVisible { bubble.show(near: overlay.buddyPoint) }
         overlay.clearAnnotations()
+        turnFind = nil
         let shot = try? await capturer.capture(readBrowserURL: settings.data.readBrowserURL)
         if Task.isCancelled { return }
         await ask(userText: note, shot: shot, inked: false)

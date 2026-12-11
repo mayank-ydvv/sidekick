@@ -196,6 +196,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
+        if let q = LaunchFlags.string("findProbe") {
+            // Checks: how fast the screen is read, small and full size, and how many matches each finds (counts only).
+            Task {
+                let cap = ScreenCapturer()
+                let t0 = ProcessInfo.processInfo.systemUptime
+                guard let shot = try? await cap.capture(readBrowserURL: false) else { print("FIND no capture"); exit(1) }
+                let small = ScreenText.read(shot.image)
+                let t1 = ProcessInfo.processInfo.systemUptime
+                let full = (try? await cap.captureForReading()).map { ScreenText.read($0) } ?? []
+                let t2 = ProcessInfo.processInfo.systemUptime
+                print("FIND small: \(small.count) lines \(Int((t1 - t0) * 1000))ms, hits \(FindText.find(q, in: small).count)")
+                print("FIND full: \(full.count) lines \(Int((t2 - t1) * 1000))ms, hits \(FindText.find(q, in: full).count)")
+                fflush(stdout); exit(0)
+            }
+            return
+        }
         if let out = LaunchFlags.string("circleProbe") {
             // Checks: the buddy circles the Apple menu; prints where things ended up and saves the overlay.
             Task { @MainActor in

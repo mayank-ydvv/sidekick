@@ -48,6 +48,28 @@ actor ScreenCapturer {
         return SCContentFilter(display: display, excludingWindows: ownWindows)
     }
 
+    /// The display under the pointer at full resolution, no pointer drawn: for reading small text.
+    /// Same framing as `capture`, so normalized positions match.
+    func captureForReading() async throws -> CGImage {
+        let displayID = await MainActor.run { () -> CGDirectDisplayID? in
+            let mouse = NSEvent.mouseLocation
+            let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+            return screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+        }
+        cachedContent = nil
+        let content = try await content()
+        guard let display = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first else {
+            throw CaptureError.noDisplay
+        }
+        let config = SCStreamConfiguration()
+        config.width = display.width * 2
+        config.height = display.height * 2
+        config.showsCursor = false
+        config.capturesAudio = false
+        return try await SCScreenshotManager.captureImage(contentFilter: Self.filterExcludingSidekick(display: display, content: content),
+                                                          configuration: config)
+    }
+
     func capture(readBrowserURL: Bool) async throws -> ScreenContext {
         let start = ProcessInfo.processInfo.systemUptime
         // Gather main-thread state first.

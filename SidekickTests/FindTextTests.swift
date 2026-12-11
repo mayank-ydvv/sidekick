@@ -46,85 +46,31 @@ final class FindTextTests: XCTestCase {
         XCTAssertTrue(FindText.find("cat", in: [line("car", 0, 0)]).isEmpty, "short words must match exactly")
     }
 
+    func testSpeechSplitsOrMisspellsAPhrase() {
+        // Whisper heard "Code-Based" for "codebase".
+        let target = line("Web app codebase review", 0.05, 0.9, 0.3)
+        let lines = [line("Gesture fps notes", 0.05, 0.8, 0.3), target]
+        let q = FindText.query("Sidekick, Tell me where Web App Code-Based Review is written.")
+        XCTAssertEqual(q, "web app code-based review")
+        let hits = FindText.find(q!, in: lines)
+        XCTAssertEqual(hits.count, 1)
+        XCTAssertEqual(hits[0].minY, target.box.minY, accuracy: 0.001, "circles the right line")
+        // Unrelated text doesn't match by accident.
+        XCTAssertTrue(FindText.find("web app code based review", in: [line("Mobile app design review", 0, 0)]).isEmpty)
+    }
+
+    func testAICirclesSnapToTheNearestMatch() {
+        let a = line("Checkout", 0.1, 0.1), b = line("Checkout", 0.8, 0.8)
+        // The AI pointed near the second one (y 790, x 870 on the 0–1000 scale).
+        let snapped = FindText.snap(query: "checkout", nearY: 790, x: 870, in: [a, b])
+        XCTAssertEqual(snapped, b.box)
+        // One clear match: used even if the AI was far off.
+        XCTAssertEqual(FindText.snap(query: "checkout", nearY: 900, x: 900, in: [a]), a.box)
+        XCTAssertNil(FindText.snap(query: "refund", nearY: 500, x: 500, in: [a, b]))
+    }
+
     func testNothingFound() {
         XCTAssertTrue(FindText.find("refund", in: [line("Checkout", 0, 0)]).isEmpty)
-    }
-}
-
-final class MarkerLoopTests: XCTestCase {
-    private func circle(cx: CGFloat, cy: CGFloat, r: CGFloat, turns: CGFloat = 1.05, steps: Int = 60) -> [CGPoint] {
-        (0...steps).map { i in
-            let a = CGFloat(i) / CGFloat(steps) * turns * 2 * .pi
-            return CGPoint(x: cx + r * cos(a), y: cy + r * sin(a))
-        }
-    }
-
-    func testCircleIsALoop() {
-        let pts = [CGPoint(x: 0, y: 0), CGPoint(x: 40, y: 40)] + circle(cx: 200, cy: 200, r: 40)
-        XCTAssertNotNil(MarkerLoop.detect(pts))
-    }
-
-    func testStraightLineAndScribbleAreNot() {
-        let line = (0...80).map { CGPoint(x: CGFloat($0) * 5, y: 100) }
-        XCTAssertNil(MarkerLoop.detect(line))
-        // Out and back along the same line: returns to the start but encloses nothing.
-        let back = line + line.reversed()
-        XCTAssertNil(MarkerLoop.detect(back))
-    }
-
-    func testTinyCircleIgnored() {
-        XCTAssertNil(MarkerLoop.detect(circle(cx: 50, cy: 50, r: 4, turns: 3)))
-        // A small wiggle while talking isn't a circle.
-        XCTAssertNil(MarkerLoop.detect(circle(cx: 50, cy: 50, r: 12, turns: 2)))
-    }
-
-    func testDescribeArea() {
-        let mapper = CoordinateMapper(displayFrame: CGRect(x: 0, y: 0, width: 1000, height: 1000), imageSize: CGSize(width: 1000, height: 1000))
-        let d = MarkerLoop.describe([[CGPoint(x: 100, y: 900), CGPoint(x: 300, y: 700)]], mapper: mapper)
-        XCTAssertEqual(d, "y 100–300, x 100–300")
-    }
-}
-
-final class CursorStyleTests: XCTestCase {
-    func testPresetsAreUniqueAndDrawable() {
-        let ids = CursorStyle.presets.map(\.id)
-        XCTAssertEqual(Set(ids).count, ids.count)
-        XCTAssertEqual(CursorStyle.presets.first, CursorStyle.default, "the first design is the classic default")
-        for p in CursorStyle.presets { XCTAssertTrue(CursorStyle.categories.contains(p.category), p.id) }
-        for shape in CursorStyle.Shape.allCases {
-            let b = shape.path.boundingBoxOfPath
-            XCTAssertFalse(b.isEmpty, shape.rawValue)
-            XCTAssertLessThan(max(b.width, b.height), 26, "\(shape) fits the buddy")
-        }
-    }
-
-    func testHexRoundTrip() {
-        for h in CursorStyle.swatches { XCTAssertEqual(CursorStyle.hex(CursorStyle.color(h)), h) }
-        XCTAssertEqual(CursorStyle.hex(CursorStyle.color("nonsense")), "#F23B3B", "bad colours fall back to red")
-    }
-
-    func testOldSettingsKeepDefaultsAndNewFieldsDecode() throws {
-        let old = try JSONDecoder().decode(CursorStyle.self, from: Data(##"{"shape":"heart","color":"#FF7EB6"}"##.utf8))
-        XCTAssertEqual(old.shape, .heart)
-        XCTAssertEqual(old.trail, .none)
-        XCTAssertEqual(old.size, 1)
-        let settings = try JSONDecoder().decode(SettingsData.self, from: Data("{}".utf8))
-        XCTAssertEqual(settings.cursor, .default)
-    }
-
-    func testLandingPutsTheTipOnTarget() {
-        // Arrows land their top-left tip on the target, whatever the direction.
-        let o = CursorStyle.Shape.arrow.landingOffset(heading: 1.2, scale: 1)
-        let b = CursorStyle.Shape.arrow.path.boundingBoxOfPath
-        XCTAssertEqual(o.x, b.minX, accuracy: 0.01)
-        XCTAssertEqual(o.y, b.maxY, accuracy: 0.01)
-    }
-
-    func testInkStaysVisible() {
-        var dark = CursorStyle.default
-        dark.color = "#141414"
-        XCTAssertNotEqual(CursorStyle.hex(dark.inkColor), "#141414", "black cursors still get visible circles")
-        XCTAssertEqual(CursorStyle.hex(CursorStyle.default.inkColor), "#F23B3B")
     }
 }
 

@@ -83,6 +83,9 @@ enum FindText {
                 hits.append(Hit(box: line.box, score: 300 + specificity))
             } else if contains(words, qWords) {
                 hits.append(Hit(box: subBox(line, query) ?? line.box, score: 200 + specificity))
+            } else if let box = compactMatch(qWords, words: words, line: line) {
+                // Speech-to-text splits or joins words ("code based" for "codebase") and slips a letter.
+                hits.append(Hit(box: box, score: 150 + specificity))
             } else if qWords.count == 1, qWords[0].count >= 4,
                       words.contains(where: { distance($0, qWords[0]) <= (qWords[0].count >= 8 ? 2 : 1) }) {
                 let w = words.first { distance($0, qWords[0]) <= (qWords[0].count >= 8 ? 2 : 1) } ?? qWords[0]
@@ -93,6 +96,52 @@ enum FindText {
         // Only the best kind of match (don't mix exact hits with typo guesses).
         let tier = best / 100
         return hits.filter { $0.score / 100 == tier }.sorted { $0.score > $1.score }.prefix(limit).map(\.box)
+    }
+
+    /// Compares with spaces removed, allowing about one slip per 7 letters, over runs of the line's words.
+    static func compactMatch(_ qWords: [String], words: [String], line: ScreenTextLine) -> CGRect? {
+        let cq = qWords.joined()
+        guard cq.count >= 6, !words.isEmpty else { return nil }
+        let tol = max(1, cq.count / 7)
+        var best: (d: Int, start: Int, len: Int)?
+        for start in 0..<words.count {
+            for len in 1...min(words.count - start, qWords.count + 2) {
+                let cw = words[start..<start + len].joined()
+                guard abs(cw.count - cq.count) <= tol else { continue }
+                let d = distance(cw, cq, limit: tol)
+                if d <= tol, best == nil || d < best!.d { best = (d, start, len) }
+            }
+        }
+        guard let b = best else { return nil }
+        return subBox(line, fromWord: words[b.start], toWord: words[b.start + b.len - 1]) ?? line.box
+    }
+
+    /// The box from the first word to the last (found in the line's own text).
+    static func subBox(_ line: ScreenTextLine, fromWord a: String, toWord b: String) -> CGRect? {
+        let opts: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        let text = line.candidate?.string ?? line.text
+        guard let ra = text.range(of: a, options: opts),
+              let rb = text.range(of: b, options: opts, range: ra.lowerBound..<text.endIndex) else { return nil }
+        let r = ra.lowerBound..<rb.upperBound
+        if let c = line.candidate, let obs = try? c.boundingBox(for: r) { return ScreenText.topLeft(obs.boundingBox) }
+        let total = CGFloat(text.count)
+        guard total > 0 else { return nil }
+        let start = CGFloat(text.distance(from: text.startIndex, to: r.lowerBound)) / total
+        let len = CGFloat(text.distance(from: r.lowerBound, to: r.upperBound)) / total
+        return CGRect(x: line.box.minX + line.box.width * start, y: line.box.minY, width: line.box.width * len, height: line.box.height)
+    }
+
+    /// For AI circles: the matching text closest to where the AI pointed (normalized 0–1000, y first),
+    /// so the circle lands exactly on the words instead of near them.
+    static func snap(query: String, nearY y: Double, x: Double, in lines: [ScreenTextLine], maxDistance: Double = 300) -> CGRect? {
+        let hits = find(query, in: lines, limit: 10)
+        let scored = hits.map { b -> (CGRect, Double) in
+            let dx = Double(b.midX) * 1000 - x, dy = Double(b.midY) * 1000 - y
+            return (b, (dx * dx + dy * dy).squareRoot())
+        }
+        guard let best = scored.min(by: { $0.1 < $1.1 }) else { return nil }
+        // One clear match anywhere is right even if the AI was far off; among several, trust the nearest only if close.
+        return hits.count == 1 || best.1 <= maxDistance ? best.0 : nil
     }
 
     /// Does `words` contain `query` as a run of whole words?
@@ -123,12 +172,12 @@ enum FindText {
         return String(mapped).split(separator: " ").joined(separator: " ")
     }
 
-    /// Edit distance (small strings only).
-    static func distance(_ a: String, _ b: String) -> Int {
+    /// Edit distance; anything over `limit` comes back as `limit + 1` early.
+    static func distance(_ a: String, _ b: String, limit: Int = 2) -> Int {
         let a = Array(a), b = Array(b)
         if a.isEmpty { return b.count }
         if b.isEmpty { return a.count }
-        if abs(a.count - b.count) > 2 { return 3 }
+        if abs(a.count - b.count) > limit { return limit + 1 }
         var prev = Array(0...b.count)
         for i in 1...a.count {
             var cur = [i] + Array(repeating: 0, count: b.count)
@@ -146,50 +195,5 @@ enum FindText {
         let b = mapper.screenPoint(normY: Double(box.maxY * 1000), normX: Double(box.maxX * 1000))
         let r = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y))
         return r.insetBy(dx: -max(12, r.width * 0.12), dy: -max(9, r.height * 0.45))
-    }
-}
-
-/// Spots a closed loop in the path the pointer made while the talk key is held (circling something).
-enum MarkerLoop {
-    /// If the newest point closes a loop around an area, the index range of that loop.
-    static func detect(_ pts: [CGPoint], closeDistance: CGFloat = 22, minLength: CGFloat = 150, minSize: CGFloat = 32,
-                       lookBack: Int = 360) -> ClosedRange<Int>? {
-        guard pts.count > 8, let last = pts.last else { return nil }
-        var length: CGFloat = 0
-        let stop = max(0, pts.count - 1 - lookBack)
-        var i = pts.count - 2
-        while i >= stop {
-            length += hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y)
-            if length >= minLength, hypot(pts[i].x - last.x, pts[i].y - last.y) <= closeDistance {
-                let loop = Array(pts[i...])
-                let xs = loop.map(\.x), ys = loop.map(\.y)
-                let w = (xs.max() ?? 0) - (xs.min() ?? 0), h = (ys.max() ?? 0) - (ys.min() ?? 0)
-                // A real loop encloses area; a back-and-forth scribble doesn't.
-                if w >= minSize, h >= minSize, abs(area(loop)) >= w * h * 0.3 { return i...(pts.count - 1) }
-            }
-            i -= 1
-        }
-        return nil
-    }
-
-    /// Shoelace area of a closed polygon.
-    static func area(_ p: [CGPoint]) -> CGFloat {
-        guard p.count > 2 else { return 0 }
-        var s: CGFloat = 0
-        for i in 0..<p.count {
-            let a = p[i], b = p[(i + 1) % p.count]
-            s += a.x * b.y - b.x * a.y
-        }
-        return s / 2
-    }
-
-    /// The box around strokes, as 0–1000 screenshot coordinates (for telling the AI where the user circled).
-    static func describe(_ strokes: [[CGPoint]], mapper: CoordinateMapper) -> String? {
-        let pts = strokes.flatMap { $0 }
-        guard !pts.isEmpty else { return nil }
-        let ns = pts.map { mapper.normalized(screen: $0) }
-        let ys = ns.map(\.y), xs = ns.map(\.x)
-        func r(_ v: Double) -> Int { Int(max(0, min(1000, v)).rounded()) }
-        return "y \(r(ys.min()!))–\(r(ys.max()!)), x \(r(xs.min()!))–\(r(xs.max()!))"
     }
 }
