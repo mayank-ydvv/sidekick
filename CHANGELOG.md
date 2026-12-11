@@ -513,7 +513,7 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 - Opening settings closes the notch panel instead of leaving it on screen.
 - File pickers (attach a file, add to the tray, add a folder, import a skill) open in front instead of behind the notch.
 
-## Unreleased
+## 0.19.0 — Cursor designs and circling
 - Cursor designs: settings → cursor has 18 ready-made looks (classic, neon, cute and playful: hearts, a ghost, the cloud buddy, a pixel arrow, rainbow, emoji…) and a "make your own" editor: shape, colours, theme (solid, gradient, rainbow, neon), trail (glow, sparkles, bubbles, hearts, pixels), size, glow and a white edge. Save your own designs. A live preview follows your mouse. Circles Sidekick draws use your cursor's colour.
 - Circle to ask: while holding ⌃⌥, move the mouse around something (no click needed) and ask "what is this?". The circle is drawn as you go, and Sidekick is told exactly where you circled. Dragging still works too.
 - Circle while dictating: hold the dictation key, circle something on screen and say what you want ("reply saying yes, Tuesday works", "summarize this"). Sidekick writes it and types it where you are. Without a circle, dictation works as before.
