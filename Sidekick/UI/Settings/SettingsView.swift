@@ -154,6 +154,7 @@ private struct GeneralTab: View {
                     .onChange(of: s.data.launchAtLogin) { _, _ in env.applyLaunchAtLogin() }
                 Button("open setup again") { env.showOnboarding() }
             }
+            UpdatesSection(updater: env.updater)
             Section("privacy") {
                 Text("screenshots are never saved. chats, memory and the dictionary stay on this mac; what you ask is sent to the ai service that answers it.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -161,6 +162,29 @@ private struct GeneralTab: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+private struct UpdatesSection: View {
+    let updater: AppUpdater
+    @State private var auto = true
+
+    var body: some View {
+        Section("updates") {
+            Toggle("check for updates automatically", isOn: $auto)
+                .onChange(of: auto) { _, v in updater.automaticallyChecks = v }
+            HStack {
+                VStack(alignment: .leading) {
+                    Text("version \(AppUpdater.version)")
+                    if let d = updater.lastChecked {
+                        Text("last checked \(d.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                Button("check now") { updater.checkNow() }
+            }
+        }
+        .onAppear { auto = updater.automaticallyChecks }
     }
 }
 

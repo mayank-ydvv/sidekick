@@ -129,6 +129,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
+        if LaunchFlags.bool("updateProbe") {
+            env.updater.onProbeResult = { r in print("UPDATE \(AppUpdater.version) → \(r)"); fflush(stdout); exit(0) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [env] in env.updater.probe() }
+            return
+        }
         if let q = LaunchFlags.string("intentProbe") {
             // Runs the Siri / Shortcuts actions in-process (the note it saves is deleted again).
             let question = String(decoding: Array(q.utf8), as: UTF8.self)

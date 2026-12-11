@@ -42,3 +42,15 @@ if [[ ! -f Vendor/sherpa/lib/libsherpa-onnx-c-api.dylib ]]; then
   cp /tmp/$S/lib/libsherpa-onnx-c-api.dylib /tmp/$S/lib/libonnxruntime.dylib Vendor/sherpa/lib/
   printf 'module SherpaOnnx {\n    header "c-api.h"\n    export *\n}\n' > Vendor/sherpa/include/module.modulemap
 fi
+
+# Auto-updates (Sparkle), pinned and checked against the checksum GitHub publishes for the release.
+SPARKLE_VERSION=2.10.1
+SPARKLE_SHA256=4c2e48a3e50ebcc2c88a58a4c7264a1a99c3c31857ce754357afb9cdb323022a
+if [[ ! -d Vendor/Sparkle/Sparkle.xcframework ]]; then
+  T=$(mktemp -d)
+  curl -fsSL "https://github.com/sparkle-project/Sparkle/releases/download/$SPARKLE_VERSION/Sparkle-for-Swift-Package-Manager.zip" -o "$T/sparkle.zip"
+  echo "$SPARKLE_SHA256  $T/sparkle.zip" | shasum -a 256 -c - >/dev/null || { echo "Sparkle download doesn't match its checksum"; exit 1; }
+  rm -rf Vendor/Sparkle && mkdir -p Vendor/Sparkle
+  unzip -q "$T/sparkle.zip" -d Vendor/Sparkle
+  echo "Sparkle $SPARKLE_VERSION → Vendor/Sparkle"
+fi

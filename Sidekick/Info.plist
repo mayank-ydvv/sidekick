@@ -17,9 +17,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.17.0</string>
+	<string>0.18.0</string>
 	<key>CFBundleVersion</key>
-	<string>17</string>
+	<string>18</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.2</string>
 	<key>LSUIElement</key>
@@ -44,5 +44,13 @@
 	<string>Sidekick reads and adds reminders when you ask it to.</string>
 	<key>NSScreenCaptureUsageDescription</key>
 	<string>Sidekick looks at your screen when you talk to it or ask it to, so it can answer questions about what you see. Screenshots are never saved.</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/mayank-ydvv/sidekick/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>uWfN0xYJWvek2InWXDIK2PPhyrtGsU15zzUd6I5r398=</string>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
 </dict>
 </plist>

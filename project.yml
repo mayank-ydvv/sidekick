@@ -34,12 +34,20 @@ targets:
       - framework: Vendor/sherpa/lib/libonnxruntime.dylib
         embed: true
         codeSign: false
+      # Auto-updates.
+      - framework: Vendor/Sparkle/Sparkle.xcframework
+        embed: true
     info:
       path: Sidekick/Info.plist
       properties:
         CFBundleDisplayName: Sidekick
-        CFBundleShortVersionString: "0.17.0"
-        CFBundleVersion: "17"
+        CFBundleShortVersionString: "0.18.0"
+        CFBundleVersion: "18"
+        # Sparkle: the newest release's appcast, the key its updates must be signed with, and daily checks.
+        SUFeedURL: https://github.com/mayank-ydvv/sidekick/releases/latest/download/appcast.xml
+        SUPublicEDKey: uWfN0xYJWvek2InWXDIK2PPhyrtGsU15zzUd6I5r398=
+        SUEnableAutomaticChecks: true
+        SUScheduledCheckInterval: 86400
         LSUIElement: true
         LSMinimumSystemVersion: "14.2"
         NSMicrophoneUsageDescription: "Sidekick listens while you hold the talk or dictation hotkey, or while you've turned on always-on listening, so it can understand you."

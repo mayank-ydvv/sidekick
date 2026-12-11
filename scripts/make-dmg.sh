@@ -11,7 +11,9 @@ OUT="build/dist"
 VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Sidekick/Info.plist 2>/dev/null || echo 0.0.0)
 ./scripts/fetch-vendor.sh
 xcodegen generate --quiet
-xcodebuild -project Sidekick.xcodeproj -scheme Sidekick -configuration Release -derivedDataPath "$DD" build | grep -E "error|BUILD" || true
+# A failed build must stop here, never package the previous one.
+xcodebuild -project Sidekick.xcodeproj -scheme Sidekick -configuration Release -derivedDataPath "$DD" build > /tmp/sidekick-dmg-build.log 2>&1 \
+  || { grep -E "error:" /tmp/sidekick-dmg-build.log | head -20; echo "** BUILD FAILED ** (no dmg made; log: /tmp/sidekick-dmg-build.log)"; exit 1; }
 
 # Stage outside ~/Desktop: iCloud/Finder xattrs there break codesign.
 STAGE=$(mktemp -d)/stage
@@ -24,10 +26,7 @@ if [[ -z "$IDENTITY" ]]; then
   if security find-identity -p codesigning | grep -q '"Sidekick Dev"'; then IDENTITY="Sidekick Dev"; else IDENTITY="-"; fi
 fi
 TS="--timestamp"; [[ "$IDENTITY" == "-" || "$IDENTITY" == "Sidekick Dev" ]] && TS="--timestamp=none"
-find "$APP/Contents" \( -name "*.dylib" -o -name "*.framework" -o -name "*.bundle" \) -print0 \
-  | xargs -0 -I{} codesign --force --options runtime $TS --sign "$IDENTITY" {}
-codesign --force --options runtime $TS --entitlements Sidekick/Sidekick.entitlements --sign "$IDENTITY" "$APP"
-codesign --verify --deep --strict "$APP"
+./scripts/sign-app.sh "$APP" "$IDENTITY"
 echo "signed with: $IDENTITY"
 
 ln -s /Applications "$STAGE/Applications"

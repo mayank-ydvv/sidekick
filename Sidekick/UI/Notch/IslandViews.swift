@@ -17,7 +17,7 @@ extension IslandHub {
     var closedLayout: IslandLayout? {
         if let a = alert {
             switch a.kind {
-            case .bluetooth, .focus, .timerDone, .meetingNow, .shelf, .hint, .notesSaved: return .strip(44)
+            case .bluetooth, .focus, .timerDone, .meetingNow, .shelf, .hint, .notesSaved, .updateReady: return .strip(44)
             default: return .sides
             }
         }
@@ -205,6 +205,14 @@ struct IslandClosedView: View {
                 }
                 Spacer(minLength: 6)
                 Button("open") { hub.dismissAlert(); hub.onOpenNotes?() }.buttonStyle(IslandPillButton(color: IslandColor.purple))
+            case .updateReady(let version):
+                Image(systemName: "arrow.down.circle.fill").foregroundStyle(IslandColor.blue).font(.system(size: 16, weight: .semibold))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("sidekick \(version) is ready").font(.ui(.body, weight: .semibold))
+                    Text("installs in a few seconds").font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                Button("update") { hub.dismissAlert(); hub.onUpdate?() }.buttonStyle(IslandPillButton(color: IslandColor.blue))
             default: EmptyView()
             }
         }

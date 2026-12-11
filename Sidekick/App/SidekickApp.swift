@@ -23,6 +23,7 @@ private struct MenuContent: View {
         Button("show me the buddy") { env.coordinator.overlay.demo() }
         Button("setup…") { env.showOnboarding() }
         Button("settings…") { env.showSettings() }.keyboardShortcut(",")
+        Button("check for updates…") { env.updater.checkNow() }
         Divider()
         Button("quit sidekick") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }

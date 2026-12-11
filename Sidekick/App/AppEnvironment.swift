@@ -33,6 +33,8 @@ final class AppEnvironment {
     let quiet = QuietModeDetector()
     /// Dynamic Island: music, timers, meetings, system alerts and the file shelf in the notch.
     let island = IslandHub()
+    /// Automatic updates from GitHub releases.
+    let updater = AppUpdater()
     /// Perch-style hub panel content (weather, clipboard, snippets, notes, camera).
     let hub = HubServices()
     private var islandWatchers: SystemWatchers?
@@ -86,6 +88,10 @@ final class AppEnvironment {
         island.onNotes = { [weak self] on in
             guard let self else { return }
             if on { Task { await self.meetingNotes.start(callApp: self.island.call?.app) } } else { self.meetingNotes.stop() }
+        }
+        island.onUpdate = { [weak self] in self?.updater.checkNow() }
+        updater.onUpdateReady = { [weak self] version in
+            self?.island.show(.init(kind: .updateReady(version: version), duration: 20))
         }
         island.onOpenNotes = { [weak self] in
             guard let notch = self?.notch else { return }

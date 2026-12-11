@@ -111,6 +111,15 @@ All shortcuts can be changed in Settings → voice & shortcuts.
 
 ## Getting started
 
+### Download
+Grab **Sidekick-x.y.z.dmg** from [Releases](https://github.com/mayank-ydvv/sidekick/releases), open it and drag
+Sidekick into Applications. Sidekick isn't notarized by Apple yet, so the first time macOS says it can't check it for
+malware: open **System Settings → Privacy & Security**, scroll down, click **Open Anyway** next to Sidekick and confirm.
+After that it opens normally and **updates itself**: it checks once a day, and the notch shows an "update" button when
+a new version is ready (settings → general → updates has "check now" and an off switch). Every update is signed with
+the project's key, so only this project can publish one.
+
+### Build it yourself
 **Requirements:** macOS 14.2+ on Apple silicon, Xcode 16+, `brew install xcodegen`, and either Apple Intelligence turned
 on (macOS 26+: Sidekick then works with no key) or an AI key — a free
 [Groq key](https://console.groq.com/keys) is the quickest start and adds screen vision; [OpenRouter](https://openrouter.ai/settings/keys) and
@@ -127,6 +136,12 @@ open /Applications/Sidekick.app
 
 On first launch, onboarding asks for **Microphone, Screen Recording, Accessibility and Input Monitoring** and an AI key
 (Groq, OpenRouter or Gemini — stored in a private file only your account can read), and downloads the Whisper model. Calendar & Reminders access can be granted in Settings.
+
+### Releasing (maintainers)
+`./scripts/release.sh` builds the DMG, signs the Sparkle update feed with the key in
+`~/Library/Application Support/Sidekick Release/` (keep a backup — without it, installed copies can't take new updates)
+and creates a draft GitHub release with notes from this version's `CHANGELOG.md` section; `--publish` makes it public.
+With a Developer ID, set `DEVELOPER_ID` and `NOTARY_PROFILE` and the DMG is notarized too (see `scripts/make-dmg.sh`).
 
 ---
 

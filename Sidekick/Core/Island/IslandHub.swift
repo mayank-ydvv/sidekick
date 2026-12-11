@@ -43,6 +43,8 @@ struct IslandAlert: Equatable, Identifiable {
         case hint(text: String)
         /// Meeting notes were saved (offers to open them).
         case notesSaved(title: String)
+        /// A new version of Sidekick is ready to install.
+        case updateReady(version: String)
     }
     let id = UUID()
     var kind: Kind
@@ -69,6 +71,8 @@ final class IslandHub {
     var onNotes: ((Bool) -> Void)?
     /// Opens the notes tab.
     var onOpenNotes: (() -> Void)?
+    /// The "update" button on the update-ready alert.
+    var onUpdate: (() -> Void)?
     /// A drag with files is hovering the notch (shows the shelf drop zone).
     var dragActive = false
 
@@ -132,7 +136,7 @@ final class IslandHub {
         case .charging, .lowBattery, .focus, .privacy: return d.islandSystem
         case .timerDone, .meetingNow: return d.islandTimers
         case .shelf: return d.islandShelf
-        case .hint, .notesSaved: return true
+        case .hint, .notesSaved, .updateReady: return true
         }
     }
 
