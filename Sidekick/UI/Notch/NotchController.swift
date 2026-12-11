@@ -318,8 +318,13 @@ final class NotchController {
     private func setHoverPolling(_ on: Bool) {
         guard on != (hoverPoll != nil) else { return }
         if on {
+            // Only for opening: closing stays on real mouse moves, so ⌃⌘A or a reply opening the panel
+            // with the pointer elsewhere isn't closed by the poll.
             let t = Timer(timeInterval: 1.0 / 20, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.mouseMoved() }
+                MainActor.assumeIsolated {
+                    guard let self, !self.ui.isOpen else { return }
+                    self.mouseMoved()
+                }
             }
             t.tolerance = 0.02
             RunLoop.main.add(t, forMode: .common)
