@@ -521,3 +521,6 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 
 ## 0.20.0 — Built-in guide
 - A guide in settings: every feature (asking, pointing, circling, "where is", teaching, dictation, voice edits, circle and write, ai commands, notch chat, tasks, always-on listening, meeting notes and cursor designs) has a short looping demo of what to press, say and do, drawn with your own keys and cursor design. Numbered steps you can click to jump to, tips, and a cheat sheet of your keys.
+
+## Unreleased
+- The notch no longer disappears when an app like WhatsApp, a browser or an editor is full screen. It only gets out of the way for a full-screen video (the app in front is the one playing), and stays hidden if you pause it. Hovering the notch in full screen is also checked from the pointer position, so it opens even when macOS doesn't send mouse events there.

@@ -266,11 +266,15 @@ final class NotchController {
 
     // MARK: Full screen
 
-    /// An app (a video, a game) is full screen on the notch screen: the notch gets out of the way.
+    /// A video is playing full screen on the notch screen: the notch gets out of the way.
+    /// (Any other full-screen app, like a chat app, a browser or an editor, keeps the notch.)
     private(set) var fullscreen = false
     private var fullscreenVotes = 0
     private var panelHidden = false
     private var presenceTimer: Timer?
+    private var hoverPoll: Timer?
+    /// The app playing a video or song right now (its bundle ID, a browser for a tab), and whether it's playing.
+    var media: () -> (app: String, playing: Bool)? = { nil }
 
     private func watchFullscreen() {
         let t = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
@@ -286,20 +290,50 @@ final class NotchController {
 
     /// Two readings in a row must agree, so the Space-switch animation can't make the notch flicker.
     private func checkFullscreen() {
-        let now = FullscreenDetector.isFullscreen(on: screen)
+        let space = FullscreenDetector.isFullscreen(on: screen)
+        // Mouse-moved events near the top edge aren't always delivered in a full-screen Space, so hover is
+        // also checked by reading the pointer position there.
+        setHoverPolling(space)
+        let m = media()
+        let now = Self.hidesForVideo(fullscreenSpace: space, frontApp: NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+                                     mediaApp: m?.app, playing: m?.playing ?? false, hiddenNow: fullscreen)
         guard now != fullscreen else { fullscreenVotes = 0; return }
         fullscreenVotes += 1
         guard fullscreenVotes >= 2 else { return }
         fullscreenVotes = 0
         fullscreen = now
-        Log.app.notice("full screen \(now ? "on" : "off", privacy: .public) on the notch screen")
+        Log.app.notice("full-screen video \(now ? "on" : "off", privacy: .public) on the notch screen")
         applyPresence()
     }
 
-    /// Hidden in full screen, unless Sidekick is busy (listening, thinking, speaking…), an alert like the volume
+    /// The notch hides only for a full-screen video: the notch screen shows a full-screen Space, and the app in
+    /// front is the one playing media. Pausing keeps it hidden; a full-screen app that isn't playing keeps the notch.
+    nonisolated static func hidesForVideo(fullscreenSpace: Bool, frontApp: String?, mediaApp: String?,
+                                          playing: Bool, hiddenNow: Bool) -> Bool {
+        guard fullscreenSpace, let front = frontApp?.lowercased(), !front.isEmpty,
+              let app = mediaApp?.lowercased(), app == front || app.hasPrefix(front + ".") else { return false }
+        return playing || hiddenNow
+    }
+
+    private func setHoverPolling(_ on: Bool) {
+        guard on != (hoverPoll != nil) else { return }
+        if on {
+            let t = Timer(timeInterval: 1.0 / 20, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.mouseMoved() }
+            }
+            t.tolerance = 0.02
+            RunLoop.main.add(t, forMode: .common)
+            hoverPoll = t
+        } else {
+            hoverPoll?.invalidate()
+            hoverPoll = nil
+        }
+    }
+
+    /// Hidden during a full-screen video, unless Sidekick is busy (listening, thinking, speaking…), an alert like the volume
     /// level is showing, or the panel is open (hovering the notch or ⌃⌘A still opens it there).
     func applyPresence() {
-        // In full screen only what you'd otherwise miss shows: volume, brightness, timers… (not music or the idle notch).
+        // During a full-screen video only what you'd otherwise miss shows: volume, brightness, timers… (not music or the idle notch).
         let show = !fullscreen || ui.isOpen || ui.activity != .none || ui.island?.alert != nil
         guard show == panelHidden else { return }
         panelHidden = !show

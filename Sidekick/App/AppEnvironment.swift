@@ -519,6 +519,10 @@ final class AppEnvironment {
         notch = NotchController { [unowned self] controller in AnyView(ChatView(ctx: self.chatContext(controller))) }
         notch.isStreaming = { [weak self] in self?.chat.isStreaming ?? false }
         notch.hoverEnabled = { [weak self] in self?.settings.data.peekOnHover ?? true }
+        notch.media = { [weak self] in
+            guard let t = self?.island.nowPlaying.track, let app = t.bundleID else { return nil }
+            return (app, t.playing)
+        }
         notch.onOpen = { [weak self] in self?.suggester.markOpened() }
         notch.ui.island = island
         notch.ui.hubServices = hub

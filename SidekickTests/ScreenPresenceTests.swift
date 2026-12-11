@@ -27,6 +27,27 @@ final class ScreenPresenceTests: XCTestCase {
         XCTAssertFalse(FullscreenDetector.isFullscreen([], displayID: "ABC-1"))
     }
 
+    func testNotchHidesOnlyForAFullScreenVideo() {
+        func hides(_ space: Bool, _ front: String?, _ media: String?, playing: Bool = true, hidden: Bool = false) -> Bool {
+            NotchController.hidesForVideo(fullscreenSpace: space, frontApp: front, mediaApp: media, playing: playing, hiddenNow: hidden)
+        }
+        // A video playing full screen in the browser or a player app: hidden.
+        XCTAssertTrue(hides(true, "com.google.Chrome", "com.google.Chrome"))
+        XCTAssertTrue(hides(true, "com.apple.TV", "com.apple.tv"))
+        XCTAssertTrue(hides(true, "com.google.Chrome", "com.google.Chrome.helper"))
+        // A chat app full screen (nothing playing, or music from another app): the notch stays.
+        XCTAssertFalse(hides(true, "net.whatsapp.WhatsApp", nil))
+        XCTAssertFalse(hides(true, "net.whatsapp.WhatsApp", "com.spotify.client"))
+        XCTAssertFalse(hides(true, nil, "com.google.Chrome"))
+        // Not full screen: never hidden.
+        XCTAssertFalse(hides(false, "com.google.Chrome", "com.google.Chrome"))
+        // Pausing the full-screen video keeps it hidden; an old paused tab doesn't hide a newly full-screen browser.
+        XCTAssertTrue(hides(true, "com.google.Chrome", "com.google.Chrome", playing: false, hidden: true))
+        XCTAssertFalse(hides(true, "com.google.Chrome", "com.google.Chrome", playing: false, hidden: false))
+        // A different app that merely shares a prefix doesn't count.
+        XCTAssertFalse(hides(true, "com.google.Chrome", "com.google.ChromeCanary"))
+    }
+
     func testTransparentCursorImageCountsAsHidden() {
         XCTAssertTrue(PointerVisibility.isTransparent(NSImage(size: NSSize(width: 16, height: 16), flipped: false) { _ in true }))
         XCTAssertFalse(PointerVisibility.isTransparent(NSCursor.arrow.image))
