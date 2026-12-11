@@ -511,3 +511,4 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 - Instant app commands: "open apple music", "launch safari", "switch to slack" or "quit spotify" (by voice or in chat) happen right away on your Mac instead of going through the AI and a task, which took several seconds. A model that rejects a thinking setting is remembered across launches, so it no longer costs an extra request after every restart.
 - In full screen the notch still stays hidden, but the volume, brightness and other alerts show for a moment, so you can see the level.
 - Opening settings closes the notch panel instead of leaving it on screen.
+- File pickers (attach a file, add to the tray, add a folder, import a skill) open in front instead of behind the notch.

@@ -765,11 +765,9 @@ struct InputBar: View {
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         ctx.ui.menuOpen = true
-        NSApp.activate(ignoringOtherApps: true)
-        panel.begin { resp in
+        FilePicker.choose(panel) { urls in
             ctx.ui.menuOpen = false
-            guard resp == .OK else { return }
-            attachments += panel.urls.compactMap(ChatAttachment.load)
+            attachments += urls.compactMap(ChatAttachment.load)
         }
     }
 

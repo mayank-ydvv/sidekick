@@ -114,7 +114,7 @@ struct SkillsTab: View {
                     Button("create a skill…") { creating = true; name = ""; desc = ""; triggers = ""; skillBody = ""; idea = "" }
                     Button("import .md…") {
                         let p = NSOpenPanel(); p.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
-                        if p.runModal() == .OK, let u = p.url { env.skills.importFile(u) }
+                        if let u = FilePicker.run(p).first { env.skills.importFile(u) }
                     }
                     Button("show folder") { NSWorkspace.shared.open(env.skills.directory) }
                 }

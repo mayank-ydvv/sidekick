@@ -858,8 +858,8 @@ private struct TrayTab: View {
         let p = NSOpenPanel()
         p.allowsMultipleSelection = true
         p.canChooseDirectories = true
-        NSApp.activate(ignoringOtherApps: true)
-        if p.runModal() == .OK { shelf.add(p.urls) }
+        let urls = FilePicker.run(p)
+        if !urls.isEmpty { shelf.add(urls) }
     }
 }
 

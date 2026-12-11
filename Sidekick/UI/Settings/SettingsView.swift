@@ -146,7 +146,7 @@ private struct GeneralTab: View {
                     let p = NSOpenPanel()
                     p.canChooseDirectories = true
                     p.canChooseFiles = false
-                    if p.runModal() == .OK, let u = p.url, !s.data.agentFolders.contains(u.path) { s.data.agentFolders.append(u.path) }
+                    if let u = FilePicker.run(p).first, !s.data.agentFolders.contains(u.path) { s.data.agentFolders.append(u.path) }
                 }
             }
             Section("app") {
