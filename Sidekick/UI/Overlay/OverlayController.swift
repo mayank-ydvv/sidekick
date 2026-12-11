@@ -302,6 +302,11 @@ final class OverlayController {
 
     private func hoverTick() {
         guard inkEnabled else { hoverTimer?.invalidate(); hoverTimer = nil; return }
+        // Safety net, as for drawn ink: a missed key-up must never leave the overlay marking.
+        if !ModifierSet(cgFlags: CGEventSource.flagsState(.combinedSessionState)).isSuperset(of: inkModifiers) {
+            _ = endInkCapture()
+            return
+        }
         let p = NSEvent.mouseLocation
         if let l = hoverPoints.last, hypot(p.x - l.x, p.y - l.y) < 2 { return }
         // (The overlay takes mouse events while held, so the buddy is moved from here.)
@@ -459,7 +464,7 @@ final class OverlayController {
     /// Renders a model tag on screen. Targets snap to real UI elements via Accessibility when close enough.
     /// Returns the resolved click target (for teaching), if the tag has one.
     @discardableResult
-    func annotate(_ tag: OverlayTag, mapper: CoordinateMapper) async -> TeachTarget? {
+    func annotate(_ tag: OverlayTag, mapper: CoordinateMapper, stickyCircles: Bool = true) async -> TeachTarget? {
         let primaryH = NSScreen.screens.first?.frame.height ?? 0
         let gen = annotationGen
         switch tag {
@@ -478,7 +483,7 @@ final class OverlayController {
             guard gen == annotationGen else { return nil }
             let rect = el.map { $0.frame.insetBy(dx: -10, dy: -8) }
                 ?? CGRect(x: raw.x - radius, y: raw.y - radius, width: radius * 2, height: radius * 2)
-            circle(rect, label: label)
+            circle(rect, label: label, sticky: stickyCircles)
             return TeachTarget(point: el?.center ?? raw, frame: el?.frame ?? rect, label: label)
 
         case .arrow(let fy, let fx, let ty, let tx, let label):
@@ -507,9 +512,10 @@ final class OverlayController {
 
     // MARK: Circling
 
-    /// The buddy flies over and draws a circle around `rect` (global AppKit points) with its tip. The circle stays
-    /// until the Mac pointer moves (or a minute passes). With `traced: false` the circle just draws itself.
-    func circle(_ target: CGRect, label: String?, traced: Bool = true) {
+    /// The buddy flies over and draws a circle around `target` (global AppKit points) with its tip.
+    /// `sticky`: the circle stays until the Mac pointer moves (or a minute passes); otherwise it fades like other
+    /// annotations (lessons, where you move the mouse to click the target). `traced: false` just draws the circle.
+    func circle(_ target: CGRect, label: String?, traced: Bool = true, sticky: Bool = true) {
         guard let host = window(containing: CGPoint(x: target.midX, y: target.midY)) else { return }
         // Keep the whole circle on screen (things in the menu bar or at an edge).
         let bounds = host.screenRef.frame.insetBy(dx: 4, dy: 4)
@@ -518,19 +524,21 @@ final class OverlayController {
         let local = host.local(rect)
         let path = Annotation.jitteredEllipse(in: local, wobble: min(3, max(1.2, rect.width / 80)))
         let draw = Motion.reduceMotion ? 0 : 0.75
-        stickyGen += 1
+        // Circles drawn together share a generation; only clearing starts a new one.
         let gen = stickyGen
-        stickyOrigin = NSEvent.mouseLocation
-        let expire = DispatchWorkItem { [weak self] in
-            guard let self, self.stickyGen == gen else { return }
-            self.clearSticky()
+        let annGen = annotationGen
+        if sticky {
+            stickyOrigin = NSEvent.mouseLocation
+            DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in
+                guard let self, self.stickyGen == gen else { return }
+                self.clearSticky()
+            }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 60, execute: expire)
 
         func strokeIt() {
             let l = Annotation.strokeLayer(path, scale: host.scale)
             host.annotations.addSublayer(l)
-            stickyLayers.append(l)
+            if sticky { stickyLayers.append(l) } else { scheduleFade(l, gen: annGen) }
             if draw > 0 {
                 let a = CABasicAnimation(keyPath: "strokeEnd")
                 a.fromValue = 0
@@ -548,7 +556,7 @@ final class OverlayController {
                 pos.x = min(max(size.width / 2 + 8, pos.x), bounds.maxX - size.width / 2 - 8)
                 b.position = pos
                 host.annotations.addSublayer(b)
-                stickyLayers.append(b)
+                if sticky { stickyLayers.append(b) } else { scheduleFade(b, gen: annGen) }
             }
         }
         guard traced else { strokeIt(); return }
@@ -563,7 +571,7 @@ final class OverlayController {
         buddy.setHeading(atan2(startGlobal.y - buddyPoint.y, startGlobal.x - buddyPoint.x), animated: true)
         move(to: startGlobal, duration: Motion.reduceMotion ? 0 : Motion.CA.flight, curved: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + (Motion.reduceMotion ? 0 : Motion.CA.flight)) { [weak self] in
-            guard let self, self.stickyGen == gen, self.buddyHost === host else { return }
+            guard let self, self.stickyGen == gen, self.annotationGen == annGen, self.buddyHost === host else { return }
             strokeIt()
             let end = Annotation.endPoint(of: path)
             CATransaction.begin()
@@ -577,13 +585,22 @@ final class OverlayController {
                 a.duration = draw
                 a.calculationMode = .paced
                 a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                if self.buddy.cursorStyle.shape.rotates { a.rotationMode = .rotateAuto }
+                if self.buddy.cursorStyle.shape.rotates {
+                    // The path's direction does the turning; drop the flight's heading so they don't add up.
+                    self.buddy.setHeading(0, animated: false)
+                    a.rotationMode = .rotateAuto
+                }
                 self.buddy.add(a, forKey: "move")
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + draw) { [weak self] in
-                guard let self, self.stickyGen == gen else { return }
+                guard let self, self.stickyGen == gen, self.annotationGen == annGen else { return }
                 self.buddy.setHeading(atan2(local.midY - end.y, local.midX - end.x), animated: true)
                 self.buddy.bounce()
+                if !sticky {
+                    let work = DispatchWorkItem { [weak self] in self?.endPointing() }
+                    self.returnWork = work
+                    DispatchQueue.main.asyncAfter(deadline: .now() + Self.pointHold, execute: work)
+                }
             }
         }
     }
@@ -676,6 +693,7 @@ final class OverlayController {
     }
 
     var hasStickyCircle: Bool { stickyOrigin != nil && !stickyLayers.isEmpty }
+    var stickyLayerCount: Int { stickyLayers.count }
 
     /// Demo / tutorial: circle the Apple menu on the main display.
     func demo() {

@@ -57,8 +57,9 @@ enum FindText {
             }
             q = q.trimmingCharacters(in: CharacterSet(charactersIn: " \"'“”‘’"))
             // Pronouns and whole-screen questions aren't text to find.
-            let skip: Set<String> = ["it", "this", "that", "they", "i", "me", "you", "my mouse", "the cursor", "my cursor", "everything"]
-            guard !q.isEmpty, q.count <= 60, !skip.contains(q), q.split(separator: " ").count <= 6 else { return nil }
+            let skip: Set<String> = ["it", "this", "that", "they", "i", "me", "you", "he", "she", "we", "us", "him", "her", "them",
+                                     "here", "there", "what", "who", "my mouse", "the cursor", "my cursor", "everything"]
+            guard q.count >= 3, q.count <= 60, !skip.contains(q), q.split(separator: " ").count <= 6 else { return nil }
             return q
         }
         return nil
@@ -151,7 +152,7 @@ enum FindText {
 /// Spots a closed loop in the path the pointer made while the talk key is held (circling something).
 enum MarkerLoop {
     /// If the newest point closes a loop around an area, the index range of that loop.
-    static func detect(_ pts: [CGPoint], closeDistance: CGFloat = 20, minLength: CGFloat = 90, minSize: CGFloat = 18,
+    static func detect(_ pts: [CGPoint], closeDistance: CGFloat = 22, minLength: CGFloat = 150, minSize: CGFloat = 32,
                        lookBack: Int = 360) -> ClosedRange<Int>? {
         guard pts.count > 8, let last = pts.last else { return nil }
         var length: CGFloat = 0

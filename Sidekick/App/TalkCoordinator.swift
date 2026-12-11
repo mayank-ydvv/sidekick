@@ -764,7 +764,9 @@ final class TalkCoordinator {
             }
             let overlay = overlay
             return Task { [weak self] in
-                if let target = await overlay.annotate(tag, mapper: mapper) {
+                // In a lesson you move the mouse to click the target, so circles fade on their own there.
+                let sticky = await MainActor.run { self?.teaching.isActive != true }
+                if let target = await overlay.annotate(tag, mapper: mapper, stickyCircles: sticky) {
                     self?.teaching.onTarget(target)
                 }
             }

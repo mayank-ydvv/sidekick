@@ -19,6 +19,9 @@ final class FindTextTests: XCTestCase {
         XCTAssertNil(FindText.query("find flights to goa"))          // a task, not text on screen
         XCTAssertNil(FindText.query("show me my calendar"))
         XCTAssertNil(FindText.query("open apple music"))
+        XCTAssertNil(FindText.query("where is he"))
+        XCTAssertNil(FindText.query("where are we"))
+        XCTAssertNil(FindText.query("where is it written"))
     }
 
     private func line(_ t: String, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat = 0.2) -> ScreenTextLine {
@@ -71,6 +74,8 @@ final class MarkerLoopTests: XCTestCase {
 
     func testTinyCircleIgnored() {
         XCTAssertNil(MarkerLoop.detect(circle(cx: 50, cy: 50, r: 4, turns: 3)))
+        // A small wiggle while talking isn't a circle.
+        XCTAssertNil(MarkerLoop.detect(circle(cx: 50, cy: 50, r: 12, turns: 2)))
     }
 
     func testDescribeArea() {

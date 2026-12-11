@@ -204,9 +204,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 try? await Task.sleep(nanoseconds: 600_000_000)
                 guard let screen = NSScreen.screens.first else { exit(1) }
                 let r = CGRect(x: screen.frame.minX + 8, y: screen.frame.maxY - NSStatusBar.system.thickness, width: 30, height: NSStatusBar.system.thickness)
+                o.clearAnnotations()
                 o.circle(r.insetBy(dx: -10, dy: -6), label: "the apple menu")
+                // A second match, drawn without the buddy (like "found it in 2 places").
+                o.circle(CGRect(x: screen.frame.minX + 300, y: screen.frame.midY, width: 120, height: 30), label: nil, traced: false)
                 try? await Task.sleep(nanoseconds: 1_600_000_000)
-                print("CIRCLE sticky=\(o.hasStickyCircle) buddy=\(Int(o.buddyPoint.x)),\(Int(o.buddyPoint.y)) target=\(Int(r.midX)),\(Int(r.midY))")
+                print("CIRCLE layers=\(o.stickyLayerCount) sticky=\(o.hasStickyCircle) buddy=\(Int(o.buddyPoint.x)),\(Int(o.buddyPoint.y)) target=\(Int(r.midX)),\(Int(r.midY))")
                 o.debugRender(to: URL(fileURLWithPath: out))
                 fflush(stdout)
                 exit(0)
