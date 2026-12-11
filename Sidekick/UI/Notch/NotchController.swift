@@ -193,6 +193,7 @@ final class NotchController {
     /// Moves the closed island toward what the hub wants to show, with iPhone-like timing.
     func refreshIsland() {
         guard let hub = ui.island else { return }
+        defer { applyPresence() }   // full screen: a volume/brightness alert shows the notch for a moment
         let layout = hub.closedLayout
         if let layout {
             islandHideWork?.cancel(); islandHideWork = nil
@@ -295,10 +296,11 @@ final class NotchController {
         applyPresence()
     }
 
-    /// Hidden in full screen, unless Sidekick is busy (listening, thinking, speaking…) or the panel is open
-    /// (hovering the notch or ⌃⌘A still opens it there).
+    /// Hidden in full screen, unless Sidekick is busy (listening, thinking, speaking…), an alert like the volume
+    /// level is showing, or the panel is open (hovering the notch or ⌃⌘A still opens it there).
     func applyPresence() {
-        let show = !fullscreen || ui.isOpen || ui.activity != .none
+        // In full screen only what you'd otherwise miss shows: volume, brightness, timers… (not music or the idle notch).
+        let show = !fullscreen || ui.isOpen || ui.activity != .none || ui.island?.alert != nil
         guard show == panelHidden else { return }
         panelHidden = !show
         Log.app.notice("notch \(show ? "shown" : "hidden", privacy: .public)")
