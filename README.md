@@ -9,6 +9,10 @@ voice, points at exactly where to click — and can do the task for you.
 Built in Swift + SwiftUI/AppKit for Apple-silicon Macs. Everything except the AI calls (and, if you turn it on, Groq
 speech-to-text) runs locally.
 
+### ⬇️ [Download Sidekick for Mac](https://github.com/mayank-ydvv/sidekick/releases/latest/download/Sidekick.dmg)
+macOS 14.2+ on Apple silicon · free · updates itself · [all releases](https://github.com/mayank-ydvv/sidekick/releases) ·
+[first-launch steps](#download)
+
 ---
 
 ## What it can do
@@ -112,7 +116,8 @@ All shortcuts can be changed in Settings → voice & shortcuts.
 ## Getting started
 
 ### Download
-Grab **Sidekick-x.y.z.dmg** from [Releases](https://github.com/mayank-ydvv/sidekick/releases), open it and drag
+**[Download Sidekick.dmg](https://github.com/mayank-ydvv/sidekick/releases/latest/download/Sidekick.dmg)** (always
+the newest version; older ones are on [Releases](https://github.com/mayank-ydvv/sidekick/releases)), open it and drag
 Sidekick into Applications. Sidekick isn't notarized by Apple yet, so the first time macOS says it can't check it for
 malware: open **System Settings → Privacy & Security**, scroll down, click **Open Anyway** next to Sidekick and confirm.
 After that it opens normally and **updates itself**: it checks once a day, and the notch shows an "update" button when

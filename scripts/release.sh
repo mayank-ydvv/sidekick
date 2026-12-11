@@ -64,6 +64,8 @@ NOTARIZED=0; [[ -n "${DEVELOPER_ID:-}" && -n "${NOTARY_PROFILE:-}" ]] && NOTARIZ
   echo "Needs macOS 14.2 or later on an Apple silicon Mac."
 } > "$WORK/notes.md"
 
+# Also as plain "Sidekick.dmg", so .../releases/latest/download/Sidekick.dmg (the README's link) is always the newest.
+cp "$DMG" "$WORK/Sidekick.dmg"
 gh release create "$TAG" -R "$REPO" --target main --title "Sidekick $VERSION" --notes-file "$WORK/notes.md" $DRAFT \
-  "$DMG" "$FEED/appcast.xml"
+  "$DMG" "$WORK/Sidekick.dmg" "$FEED/appcast.xml"
 [[ -n "$DRAFT" ]] && echo "draft $TAG created — review it on GitHub and press publish when ready" || echo "published $TAG"
