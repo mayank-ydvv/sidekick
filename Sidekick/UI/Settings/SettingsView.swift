@@ -8,6 +8,7 @@ struct SettingsView: View {
     /// The sections in the sidebar: (tag, title, symbol, icon colour).
     static let panes: [(String, String, String, Color)] = [
         ("general", "general", "gearshape.fill", Color(white: 0.55)),
+        ("guide", "guide", "play.rectangle.fill", Color(red: 0.1, green: 0.68, blue: 0.75)),
         ("cursor", "cursor", "cursorarrow.rays", Color(red: 1.0, green: 0.62, blue: 0.1)),
         ("voice", "voice & shortcuts", "waveform", Color(red: 1.0, green: 0.45, blue: 0.25)),
         ("ai", "ai & usage", "sparkles", Color(red: 0.55, green: 0.4, blue: 0.95)),
@@ -80,6 +81,7 @@ struct SettingsView: View {
         case "connections": ConnectionsTab(env: env)
         case "usage": UsageTab(env: env)
         case "cursor": CursorTab(env: env)
+        case "guide": GuideTab(env: env)
         default: GeneralTab(env: env)
         }
     }

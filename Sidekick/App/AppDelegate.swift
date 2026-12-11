@@ -240,6 +240,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { await ReadmeShots.run(env: env, folder: folder) }
             return
         }
+        if let folder = LaunchFlags.string("guideShots") {
+            Task { await UISnapshot.runGuide(env: env, folder: folder) }
+            return
+        }
         if let folder = LaunchFlags.string("snapshotUI") {
             Task { await UISnapshot.run(env: env, folder: folder) }
             return

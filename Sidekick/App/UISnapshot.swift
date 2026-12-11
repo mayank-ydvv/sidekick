@@ -90,3 +90,42 @@ enum UISnapshot {
         print("SNAPSHOT \(name) \(Int(view.bounds.width))x\(Int(view.bounds.height))"); fflush(stdout)
     }
 }
+
+extension UISnapshot {
+    /// `Sidekick -guideShots <folder>`: each guide demo as a 2×2 sheet of stills (just after each step starts),
+    /// plus the whole guide page. For checking the demos without recording the screen.
+    static func runGuide(env: AppEnvironment, folder: String) async {
+        let dir = URL(fileURLWithPath: folder)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let keys = GuideKeys(env.settings.data), style = env.settings.data.cursor
+        for d in GuideDemo.all() {
+            let times = d.steps(keys).map { min(d.duration - 0.05, $0.at + 1.3) }
+            let sheet = LazyVGrid(columns: [GridItem(.fixed(540)), GridItem(.fixed(540))], spacing: 8) {
+                ForEach(Array(times.enumerated()), id: \.offset) { _, t in
+                    GuideScene(frame: d.frame(t, keys), prev: d.frame(max(0, t - 0.05), keys), style: style)
+                }
+            }
+            .padding(8).background(Color(white: 0.13))
+            await render(sheet, size: CGSize(width: 1104, height: 8 + 328 * CGFloat((times.count + 1) / 2)), "guide-\(d.id)", dir)
+        }
+        await render(GuideTab(env: env).frame(width: 580, height: 1500).background(Color(white: 0.13)),
+                     size: CGSize(width: 580, height: 1500), "guide-page", dir)
+        print("SNAPSHOT done → \(dir.path)"); fflush(stdout)
+        exit(0)
+    }
+
+    private static func render<V: View>(_ view: V, size: CGSize, _ name: String, _ dir: URL) async {
+        let w = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: size.width, height: size.height), styleMask: [.borderless],
+                         backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        w.appearance = NSAppearance(named: .darkAqua)
+        w.contentView = NSHostingView(rootView: view.environment(\.colorScheme, .dark))
+        w.orderFrontRegardless()
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        guard let v = w.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+        v.cacheDisplay(in: v.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(name).png"))
+        print("SNAPSHOT \(name)"); fflush(stdout)
+        w.close()
+    }
+}

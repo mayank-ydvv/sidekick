@@ -59,6 +59,27 @@ macOS 14.2+ on Apple silicon · free · updates itself · [all releases](https:/
 
 ---
 
+## How to use it
+
+Almost everything starts with keys you **hold down while you talk**, then let go. A quick tap doesn't start anything.
+Settings → **guide** shows a short animated demo of every feature, drawn with your own keys.
+
+| Do this | What happens |
+|---|---|
+| Hold **⌃⌥**, ask your question, let go | Sidekick looks at your screen and answers out loud |
+| Hold **⌃⌥**, move the mouse around something, ask, let go | It answers about what you circled |
+| Hold **⌃⌥**, say "where is … written?", let go | It finds that text on screen and circles it |
+| Hold **⌃⌥**, say "open github on chrome", let go | It does the task in the background |
+| Hold **fn⌃**, speak, let go | Your words are typed into the app you're in |
+| Double-tap **fn⌃** | Hands-free dictation (stops after 3 s of quiet) |
+| Hold **fn⌃**, circle something, say "reply saying yes", let go | It writes the text and types it in |
+| Triple-tap **⌃** | Always listening on or off |
+| **⌃⌘A**, or hover the notch | Notch chat |
+| Select text, press **⌃⇧⌘G / S / T / U / E** | Fix grammar, shorten, translate, summarize, explain |
+| **esc** | Stop whatever Sidekick is doing |
+
+Every key can be changed in settings → voice & shortcuts.
+
 ## What it can do
 
 ### 🎙️ Talk to your Mac
@@ -135,6 +156,10 @@ macOS 14.2+ on Apple silicon · free · updates itself · [all releases](https:/
 - A plain-markdown profile you can read and edit, organised into **About me, Work & projects, Preferences, People,
   Interests & habits**, plus short-term context that expires after a week. It only stores what *you* said — never
   secrets.
+
+### 🎓 Built-in guide
+- Settings → **guide**: pick a feature and watch a looping demo of exactly what to press, say and do, with numbered
+  steps you can jump to, tips, and a cheat sheet of your keys.
 
 ### Also
 - Skills library (code reviewer, tutor, meeting notes, Hinglish mode, …) that switch on when relevant.
