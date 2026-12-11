@@ -519,5 +519,5 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 - Circle while dictating: hold the dictation key, circle something on screen and say what you want ("reply saying yes, Tuesday works", "summarize this"). Sidekick writes it and types it where you are. Without a circle, dictation works as before.
 - "Where is … written?": Sidekick finds the text on your screen right away (no AI round trip), flies over and draws a circle around it with the cursor. The circle stays until you move your mouse. Circles from AI answers stay until you move the mouse too.
 
-## Unreleased
+## 0.20.0 — Built-in guide
 - A guide in settings: every feature (asking, pointing, circling, "where is", teaching, dictation, voice edits, circle and write, ai commands, notch chat, tasks, always-on listening, meeting notes and cursor designs) has a short looping demo of what to press, say and do, drawn with your own keys and cursor design. Numbered steps you can click to jump to, tips, and a cheat sheet of your keys.
