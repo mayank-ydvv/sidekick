@@ -222,6 +222,12 @@ final class ChatStore {
         }
         let names = attachments.map { "📎 \($0.name)" }.joined(separator: "\n")
         let shown = [trimmed, names].filter { !$0.isEmpty }.joined(separator: "\n")
+        // "open apple music": done right away, no AI round trip.
+        if attachments.isEmpty, let quick = QuickCommand.resolve(trimmed) {
+            quick.perform()
+            task = Task { await self.recordQuick(user: trimmed, reply: quick.reply) }
+            return
+        }
         streaming = StreamingMessage()
         // Look at the screen automatically when the message is about it (no manual screenshot needed).
         let screen = includeScreen || ScreenIntent.mentionsScreen(trimmed)
@@ -231,6 +237,15 @@ final class ChatStore {
     func cancel() {
         task?.cancel()
         task = nil
+    }
+
+    private func recordQuick(user: String, reply: String) async {
+        defer { task = nil }
+        var cid = selectedId
+        if cid == nil, let c = try? await db.createConversation(title: user) { cid = c.id; selectedId = c.id }
+        guard let cid else { return }
+        if let u = try? await db.addMessage(MessageRecord(conversationId: cid, role: "user", text: user)) { messages.append(u) }
+        if let a = try? await db.addMessage(MessageRecord(conversationId: cid, role: "assistant", text: reply + " ✓", model: "on this mac")) { messages.append(a) }
     }
 
     /// Re-asks the last user message.

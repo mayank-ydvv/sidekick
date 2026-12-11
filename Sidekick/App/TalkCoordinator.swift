@@ -414,6 +414,16 @@ final class TalkCoordinator {
             }
         }
 
+        // "open apple music", "quit spotify": done right away on the Mac, no AI round trip.
+        if !waitingForAnswer, let quick = QuickCommand.resolve(text) {
+            quick.perform()
+            state.reply = quick.reply
+            state.timings["quick command"] = 1
+            speak(quick.reply)
+            finishTurn()
+            return
+        }
+
         state.phase = .thinking
         let waitShot = now
         var shot = await capture?.value

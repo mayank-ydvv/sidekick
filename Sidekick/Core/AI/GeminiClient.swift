@@ -64,8 +64,9 @@ actor GeminiClient {
     private let apiKey: @Sendable () -> String?
     /// Free providers tried before Gemini for plain text/image requests.
     nonisolated let providers: ProviderRegistry
-    /// Thinking level each model actually accepts (learned from 400s, so the bad level is tried once).
-    private var thinkingOverride: [String: String] = [:]
+    /// Lowest thinking level each model accepts (learned from 400s and kept across launches, so a rejected level
+    /// costs one wasted request ever, not one per launch).
+    private var thinkingOverride: [String: String] = UserDefaults.standard.dictionary(forKey: "thinking.learned") as? [String: String] ?? [:]
 
     static let thinkingLadder = ["minimal", "low", "medium", "high"]
 
@@ -76,10 +77,20 @@ actor GeminiClient {
     }
 
     func effectiveThinking(model: String, requested: String) -> String {
-        thinkingOverride[model] ?? requested
+        Self.atLeast(requested, thinkingOverride[model])
     }
 
-    func learnThinking(model: String, level: String) { thinkingOverride[model] = level }
+    /// The requested level, raised to the model's minimum when it's lower ("off" stays off).
+    nonisolated static func atLeast(_ requested: String, _ minimum: String?) -> String {
+        guard let minimum, let r = thinkingLadder.firstIndex(of: requested) else { return requested }
+        guard let m = thinkingLadder.firstIndex(of: minimum) else { return minimum }   // the model takes no thinking config
+        return thinkingLadder[max(r, m)]
+    }
+
+    func learnThinking(model: String, level: String) {
+        thinkingOverride[model] = level
+        UserDefaults.standard.set(thinkingOverride, forKey: "thinking.learned")
+    }
 
     /// Classifies an error body: is this "no quota at all on this plan" (don't retry, fall back)?
     /// "Please retry in 48.27s." → 49
