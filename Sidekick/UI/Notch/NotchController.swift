@@ -295,7 +295,8 @@ final class NotchController {
         applyPresence()
     }
 
-    /// Hidden in full screen, unless Sidekick is busy (listening, thinking, speaking…) or the panel is open.
+    /// Hidden in full screen, unless Sidekick is busy (listening, thinking, speaking…) or the panel is open
+    /// (hovering the notch or ⌃⌘A still opens it there).
     func applyPresence() {
         let show = !fullscreen || ui.isOpen || ui.activity != .none
         guard show == panelHidden else { return }
@@ -361,12 +362,14 @@ final class NotchController {
         guard !ui.poppedOut else { return }
         let p = NSEvent.mouseLocation
         if !ui.isOpen {
-            if !panelHidden, hoverEnabled(), geometry.isHotspot(p, screenTop: screen.frame.maxY) {
+            // Also in full screen: the resting notch is hidden there, but hovering it still opens the panel.
+            if hoverEnabled(), geometry.isHotspot(p, screenTop: screen.frame.maxY) {
                 if dwell == nil {
                     let w = DispatchWorkItem { [weak self] in
                         guard let self else { return }
                         self.dwell = nil
                         if self.geometry.isHotspot(NSEvent.mouseLocation, screenTop: self.screen.frame.maxY) {
+                            Log.app.notice("notch opened by hover\(self.fullscreen ? " (full screen)" : "", privacy: .public)")
                             if self.ui.hubTab == .chat { self.ui.hubTab = .home }
                             self.open(.peek)
                         }

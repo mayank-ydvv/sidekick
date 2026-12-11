@@ -504,3 +504,4 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 - Browser actions: tasks can list your open tabs, switch to one, read the page you're on, fill in forms and click links or buttons in Safari and Chromium browsers. It never types passwords, card numbers or codes, and always asks before a click that sends, buys, posts or deletes, even with auto-approve on.
 - AI commands: select text anywhere and press a key. ⌃⇧⌘G fixes grammar, ⌃⇧⌘S makes it shorter and ⌃⇧⌘T translates to English in place; ⌃⇧⌘U summarizes and ⌃⇧⌘E explains in a small card under the notch (copy, paste, or ask more in chat). With nothing selected they work on the clipboard. Keys, names and instructions are editable, and you can add your own commands in settings → shortcuts.
 - Bullet points from the AI no longer start with extra spaces.
+- The notch opens again when an app or video is full screen: it stays out of the way there, but hovering it (or ⌃⌘A) opens it.
