@@ -459,6 +459,7 @@ final class AppEnvironment {
 
     func showSettings(tab: String? = nil) {
         if let tab { state.settingsTab = tab }
+        notch?.close()   // the settings window takes over; don't leave the panel sitting over it
         windows.show(id: "settings", title: "sidekick settings", size: CGSize(width: 780, height: 580)) {
             SettingsView(env: self)
         }
