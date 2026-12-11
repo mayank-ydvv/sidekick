@@ -58,3 +58,16 @@ final class SmartDictationTests: XCTestCase {
         XCTAssertEqual(DictationCommand.dropScratched("No changes here."), "No changes here.")
     }
 }
+
+final class CircleDictationTests: XCTestCase {
+    func testWriteRequestCarriesScreenAreaAndInstruction() {
+        let r = DictationController.writeRequest(instruction: "reply saying yes", area: "y 100–200, x 300–400",
+                                                 style: .email, jpeg: Data([1, 2, 3]), model: "m")
+        XCTAssertEqual(r.model, "m")
+        XCTAssertTrue(r.system.contains("y 100–200, x 300–400"))
+        XCTAssertTrue(r.system.contains(DictationStyle.email.polishHint))
+        XCTAssertEqual(r.turns.count, 1)
+        XCTAssertEqual(r.turns[0].jpeg, Data([1, 2, 3]))
+        XCTAssertTrue(r.turns[0].text.contains("reply saying yes"))
+    }
+}

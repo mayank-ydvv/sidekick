@@ -3,6 +3,7 @@ import AppKit
 /// Hold Fn+Control to dictate into any app; double-tap for hands-free (tap again or 3 s of silence to stop).
 /// Smart dictation matches the app's style (casual in chat, literal in code) and understands "scratch that" and
 /// "make that shorter". Only voice edits and "polish with ai" call an ai model.
+/// Circle something while holding the keys and Sidekick writes about it instead ("reply saying yes"), using the screen.
 @MainActor
 final class DictationController {
     enum Mode: Equatable { case idle, holding, handsFree, processing }
@@ -17,6 +18,9 @@ final class DictationController {
     private let inserter = TextInserter()
     private let watcher = CorrectionWatcher()
     private let hud: DictationHUD
+    /// For circling while dictating (set by the app; nil in tests).
+    weak var overlay: OverlayController?
+    var capturer: ScreenCapturer?
 
     private(set) var mode: Mode = .idle
     private var taps = TapCounter()
@@ -60,10 +64,11 @@ final class DictationController {
         case (.armed, .handsFree):
             break   // a tap while hands-free stops it (on .tap below)
         case (.began, .idle), (.began, .holding):
+            if mode != .holding { overlay?.beginInkCapture(modifiers: settings.data.dictateKeys) }
             mode = .holding
             showHUD(handsFree: false)
         case (.ended, .holding):
-            finish()
+            finish(strokes: overlay?.endInkCapture() ?? [])
         case (.tap, .handsFree):
             finish()
         case (.tap, .idle):
@@ -115,13 +120,13 @@ final class DictationController {
         hud.show()
     }
 
-    private func finish() {
+    private func finish(strokes: [[CGPoint]] = []) {
         let samples = audio.stop()
         audio.onLevel = { [weak state] lvl in state?.level = lvl }
         mode = .processing
         state.dictation = .processing
         work = Task { [weak self] in
-            await self?.process(samples)
+            await self?.process(samples, strokes: strokes)
             self?.mode = .idle
             self?.state.dictation = .idle
             self?.hud.hide()
@@ -130,13 +135,14 @@ final class DictationController {
 
     func cancel() {
         work?.cancel()
+        if mode == .holding { _ = overlay?.endInkCapture() }
         if audio.isRunning { stopAudio() }
         mode = .idle
         state.dictation = .idle
         hud.hide()
     }
 
-    private func process(_ samples: [Float]) async {
+    private func process(_ samples: [Float], strokes: [[CGPoint]] = []) async {
         let trimmed = VAD.trimSilence(samples)
         guard trimmed.count >= Int(AudioCapture.sampleRate * 0.25) else { return }
         let lang = settings.data.language.isEmpty ? nil : settings.data.language
@@ -151,6 +157,10 @@ final class DictationController {
         var text = TalkCoordinator.cleanTranscript(raw)
         guard text.count >= 2, !Task.isCancelled else { return }
         text = dictionary.apply(TextCleaner.clean(text))
+        if !strokes.isEmpty, !dryRun {
+            await writeAboutCircled(instruction: text, strokes: strokes)
+            return
+        }
         let smart = settings.data.smartDictation
         if smart, let command = DictationCommand.parse(text), !dryRun, await perform(command) { return }
         if smart { text = DictationCommand.dropScratched(text) }
@@ -197,6 +207,33 @@ final class DictationController {
             if await inserter.replace(with: edited, expectedApp: pid) { lastInsert = nil }
             return true
         }
+    }
+
+    /// Circled while dictating: the ai looks at what's circled and writes what was asked ("reply saying yes",
+    /// "summarize this"), typed where the user is writing. Beeps (and types nothing) if it fails.
+    private func writeAboutCircled(instruction: String, strokes: [[CGPoint]]) async {
+        let style = DictationStyle.of(bundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
+        guard let capturer, let raw = try? await capturer.capture(readBrowserURL: false), !Task.isCancelled else { NSSound.beep(); return }
+        let shot = await Task.detached(priority: .userInitiated) { ScreenCapturer.burnInk(strokes, into: raw) }.value
+        let area = MarkerLoop.describe(strokes, mapper: shot.mapper)
+        var req = Self.writeRequest(instruction: instruction, area: area, style: style, jpeg: shot.jpeg, model: settings.data.fastModel)
+        req.firstTokenTimeout = TalkCoordinator.talkFirstTokenTimeout
+        Log.audio.notice("dictation: writing about a circled area")
+        guard let out = await collect(req, timeout: 20), !out.isEmpty, !Task.isCancelled else { NSSound.beep(); return }
+        guard let result = await inserter.insert(style.apply(out)) else { return }
+        lastInsert = (result, now)
+    }
+
+    /// The request for writing about a circled area (kept separate so it can be checked).
+    nonisolated static func writeRequest(instruction: String, area: String?, style: DictationStyle, jpeg: Data, model: String) -> GeminiRequest {
+        let place = area.map { " around \($0) on the 0–1000 screenshot scale" } ?? ""
+        return GeminiRequest(
+            model: model,
+            system: "You write text for the user, to be typed into the text field they're in. The screenshot shows their screen; they circled something on it (drawn in red\(place)). Use what's inside the circle as the subject: reply to it, summarize it, explain it, translate it, answer it, or whatever their spoken instruction asks. Write it as the user, ready to send or keep. Reply in the language of their instruction. \(style.polishHint) Output ONLY the text to type: no quotes, no preamble, no notes.",
+            turns: [GeminiTurn(role: .user, text: "Instruction: \(instruction)", jpeg: jpeg)],
+            thinkingLevel: "minimal",
+            maxOutputTokens: 1024
+        )
     }
 
     /// "make that shorter" applied to `text` by the ai (free providers, Gemini, or on-device). nil on failure.

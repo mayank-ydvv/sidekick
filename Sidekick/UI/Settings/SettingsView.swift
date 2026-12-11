@@ -92,7 +92,7 @@ private struct GeneralTab: View {
         Form {
             Section("talking") {
                 LabeledContent("push to talk") { Text("hold \(s.data.pushToTalk.symbols) · change in voice & shortcuts") }
-                LabeledContent("dictation") { Text("hold \(s.data.dictateKeys.symbols) · double-tap for hands-free") }
+                LabeledContent("dictation") { Text("hold \(s.data.dictateKeys.symbols) · double-tap for hands-free · circle something while holding to write about it") }
                 LabeledContent("hotkeys") {
                     Text(env.state.hotkeyInstalled ? "active" : "need accessibility permission")
                         .foregroundStyle(env.state.hotkeyInstalled ? .green : .orange)

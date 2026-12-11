@@ -71,7 +71,8 @@ macOS 14.2+ on Apple silicon · free · updates itself · [all releases](https:/
 - **Understands short answers** — "yes", "yeah sure", "haan", "no", "do it" all work, including after it asks
   "want me to…?".
 - **Circle to ask** — while holding ⌃⌥, move the mouse around the thing you mean (no click needed) and ask
-  "what does this mean?". Sidekick sees exactly what you circled.
+  "what does this mean?". Sidekick sees exactly what you circled. Works with the dictation key too: circle an email,
+  say "reply saying yes, Tuesday works", and the reply is typed where you are.
 
 ### 👉 Points, draws and teaches
 - A small red cursor follows your pointer (and hides with it while you type). When an answer involves a place on screen

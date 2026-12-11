@@ -82,6 +82,8 @@ final class AppEnvironment {
                                       stt: stt, capturer: capturer, gemini: gemini)
         dictation = DictationController(state: state, settings: settings, audio: audio, stt: stt,
                                         gemini: gemini, usage: usage, dictionary: dictionary)
+        dictation.overlay = coordinator.overlay
+        dictation.capturer = capturer
         coordinator.onType = { [weak self] text in self?.dictation.type(text) }
         coordinator.onReplace = { [weak self] text, app in await self?.dictation.replace(text, expectedApp: app) ?? false }
         coordinator.onIsland = { [weak self] tag in self?.handleIsland(tag) }

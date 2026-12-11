@@ -284,8 +284,10 @@ final class OverlayController {
 
     // MARK: User ink
 
-    /// While push-to-talk is held, the overlay accepts drags so the user can mark the screen.
-    func beginInkCapture() {
+    /// While push-to-talk (or the dictation key) is held, the overlay accepts drags so the user can mark the screen.
+    /// `modifiers`: the keys being held; marking stops as soon as they're let go. Defaults to the talk keys.
+    func beginInkCapture(modifiers: ModifierSet? = nil) {
+        inkHeld = modifiers ?? inkModifiers
         inkEnabled = true
         inkStrokes = []
         windows.forEach { $0.ignoresMouseEvents = false }
@@ -303,7 +305,7 @@ final class OverlayController {
     private func hoverTick() {
         guard inkEnabled else { hoverTimer?.invalidate(); hoverTimer = nil; return }
         // Safety net, as for drawn ink: a missed key-up must never leave the overlay marking.
-        if !ModifierSet(cgFlags: CGEventSource.flagsState(.combinedSessionState)).isSuperset(of: inkModifiers) {
+        if !ModifierSet(cgFlags: CGEventSource.flagsState(.combinedSessionState)).isSuperset(of: inkHeld) {
             _ = endInkCapture()
             return
         }
@@ -363,11 +365,13 @@ final class OverlayController {
 
     /// The talk hotkey's modifiers (ink only makes sense while they're held).
     var inkModifiers: ModifierSet = [.control, .option]
+    /// The keys held for the current marking (talk or dictation).
+    private var inkHeld: ModifierSet = [.control, .option]
 
     private func ink(_ phase: InkView.Phase, _ p: CGPoint, in host: OverlayWindow) {
         guard inkEnabled else { return }
         // Safety net: a missed key-up must never leave the overlay swallowing clicks.
-        if !ModifierSet(cgFlags: CGEventSource.flagsState(.combinedSessionState)).isSuperset(of: inkModifiers) {
+        if !ModifierSet(cgFlags: CGEventSource.flagsState(.combinedSessionState)).isSuperset(of: inkHeld) {
             _ = endInkCapture()
             return
         }
