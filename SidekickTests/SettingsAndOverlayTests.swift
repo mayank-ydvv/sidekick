@@ -38,8 +38,10 @@ final class SettingsAndOverlayTests: XCTestCase {
 
     func testTriangleCursorGeometry() {
         let box = BuddyCursorLayer.trianglePath().boundingBoxOfPath
-        // Points right: the tip is the rightmost point, about tipOffset from the center.
-        XCTAssertEqual(box.maxX, BuddyCursorLayer.tipOffset, accuracy: 0.01)
+        // Points right: flying right, the tip (rightmost point) lands on the target.
+        let o = CursorStyle.Shape.triangle.landingOffset(heading: 0, scale: 1)
+        XCTAssertEqual(box.maxX, o.x, accuracy: 0.01)
+        XCTAssertEqual(o.y, 0, accuracy: 0.01)
         XCTAssertGreaterThan(box.maxX, 4)
         XCTAssertLessThan(box.width, BuddyCursorLayer.size.width)
         // Taller than wide (play glyph), like HeyClicky's cursor.

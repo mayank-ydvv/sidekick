@@ -47,6 +47,10 @@ struct SettingsData: Codable, Equatable {
     var smartDictation = true
     // Buddy
     var showBuddy = true
+    /// How the buddy cursor looks (settings → cursor).
+    var cursor = CursorStyle()
+    /// Designs you made and saved.
+    var savedCursors: [CursorStyle] = []
     /// The text bubble next to the cursor (status otherwise lives in the notch).
     var showCursorBubble = false
     var dockBuddy = false
@@ -104,6 +108,8 @@ extension SettingsData {
         if let v = try? c.decodeIfPresent(type(of: alwaysOnKey), forKey: .alwaysOnKey) { alwaysOnKey = v }
         if let v = try? c.decodeIfPresent(type(of: homeChord), forKey: .homeChord) { homeChord = v }
         if let v = try? c.decodeIfPresent(type(of: aiCommands), forKey: .aiCommands) { aiCommands = v }
+        if let v = try? c.decodeIfPresent(type(of: cursor), forKey: .cursor) { cursor = v }
+        if let v = try? c.decodeIfPresent(type(of: savedCursors), forKey: .savedCursors) { savedCursors = v }
         if let v = try? c.decodeIfPresent(type(of: polishDictation), forKey: .polishDictation) { polishDictation = v }
         if let v = try? c.decodeIfPresent(type(of: smartDictation), forKey: .smartDictation) { smartDictation = v }
         if let v = try? c.decodeIfPresent(type(of: showBuddy), forKey: .showBuddy) { showBuddy = v }

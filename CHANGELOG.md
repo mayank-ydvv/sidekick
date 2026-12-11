@@ -512,3 +512,8 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 - In full screen the notch still stays hidden, but the volume, brightness and other alerts show for a moment, so you can see the level.
 - Opening settings closes the notch panel instead of leaving it on screen.
 - File pickers (attach a file, add to the tray, add a folder, import a skill) open in front instead of behind the notch.
+
+## Unreleased
+- Cursor designs: settings → cursor has 18 ready-made looks (classic, neon, cute and playful: hearts, a ghost, the cloud buddy, a pixel arrow, rainbow, emoji…) and a "make your own" editor: shape, colours, theme (solid, gradient, rainbow, neon), trail (glow, sparkles, bubbles, hearts, pixels), size, glow and a white edge. Save your own designs. A live preview follows your mouse. Circles Sidekick draws use your cursor's colour.
+- Circle to ask: while holding ⌃⌥, move the mouse around something (no click needed) and ask "what is this?". The circle is drawn as you go, and Sidekick is told exactly where you circled. Dragging still works too.
+- "Where is … written?": Sidekick finds the text on your screen right away (no AI round trip), flies over and draws a circle around it with the cursor. The circle stays until you move your mouse. Circles from AI answers stay until you move the mouse too.

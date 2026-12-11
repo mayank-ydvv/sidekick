@@ -3,7 +3,8 @@ import QuartzCore
 
 /// Factories for hand-drawn annotation layers (all coordinates are screen-local, y-up).
 enum Annotation {
-    static let ink = NSColor(red: 1.0, green: 0.33, blue: 0.52, alpha: 1)
+    /// Follows the cursor design's colour (see `CursorStyle.inkColor`).
+    nonisolated(unsafe) static var ink = NSColor(red: 1.0, green: 0.33, blue: 0.52, alpha: 1)
     static let lineWidth: CGFloat = 4
 
     /// A slightly wobbly ellipse that overshoots its start, like a quick pen loop.
@@ -24,6 +25,16 @@ enum Annotation {
         }
         return path
     }
+
+    static func startPoint(of path: CGPath) -> CGPoint {
+        var first: CGPoint?
+        path.applyWithBlock { e in
+            if first == nil, e.pointee.type == .moveToPoint { first = e.pointee.points[0] }
+        }
+        return first ?? path.boundingBoxOfPath.origin
+    }
+
+    static func endPoint(of path: CGPath) -> CGPoint { path.currentPoint }
 
     static func arrowPath(from a: CGPoint, to b: CGPoint) -> CGPath {
         let path = CGMutablePath()

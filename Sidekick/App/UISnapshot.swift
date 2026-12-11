@@ -41,6 +41,17 @@ enum UISnapshot {
         }
         window("sidekick settings")?.close()
 
+        // The whole cursor page (it scrolls in the real window).
+        let tall = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 580, height: 2000), styleMask: [.borderless],
+                            backing: .buffered, defer: false)
+        tall.appearance = NSAppearance(named: .darkAqua)
+        tall.backgroundColor = NSColor(white: 0.13, alpha: 1)
+        tall.contentView = NSHostingView(rootView: CursorTab(env: env).frame(width: 580, height: 2000).background(Color(white: 0.13)).environment(\.colorScheme, .dark))
+        tall.orderFrontRegardless()
+        await settle(1.5)
+        save(tall.contentView, "settings-cursor-full", dir)
+        tall.close()
+
         for step in 0..<4 {
             OnboardingView.snapshotStep = step
             env.showOnboarding()

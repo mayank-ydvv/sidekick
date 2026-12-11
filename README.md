@@ -70,12 +70,17 @@ macOS 14.2+ on Apple silicon · free · updates itself · [all releases](https:/
   (English, Hindi or Hinglish).
 - **Understands short answers** — "yes", "yeah sure", "haan", "no", "do it" all work, including after it asks
   "want me to…?".
-- **Mark the screen** — drag while holding ⌃⌥ to circle the thing you mean.
+- **Circle to ask** — while holding ⌃⌥, move the mouse around the thing you mean (no click needed) and ask
+  "what does this mean?". Sidekick sees exactly what you circled.
 
 ### 👉 Points, draws and teaches
 - A small red cursor follows your pointer (and hides with it while you type). When an answer involves a place on screen
   it **flies there and points**, snapping to the real button via the Accessibility tree. It can also circle, highlight and
   draw arrows.
+- **"Where is … written?"** — it finds the text on your screen instantly, flies over and draws a circle around it.
+  Move your mouse and the circle goes away.
+- **Cursor designs** — pick from classic, neon, cute and playful looks (hearts, a ghost, a pixel arrow, rainbow, emoji…)
+  with trails like sparkles and bubbles, or make and save your own in settings → cursor.
 - **Teaching mode** — "teach me to make a pivot table" runs a step-by-step lesson that waits for you to click the right
   spot, then moves on.
 

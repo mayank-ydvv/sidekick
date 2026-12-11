@@ -16,6 +16,16 @@ final class OverlayController {
     private let settings: AppSettings
     private var windows: [OverlayWindow] = []
     private let buddy = BuddyCursorLayer()
+    private let trail = CursorTrail()
+    /// The faint line you leave while marking the screen (held talk key + moving the mouse).
+    private let markerTrail = CursorTrail()
+    private var hoverPoints: [CGPoint] = []
+    private var hoverTimer: Timer?
+    /// Circles that stay until the Mac pointer moves.
+    private var stickyLayers: [CALayer] = []
+    private var stickyOrigin: CGPoint?
+    private var stickyGen = 0
+    static let stickyDistance: CGFloat = 14
     private weak var buddyHost: OverlayWindow?
     private var monitors: [Any] = []
     /// Hidden along with the Mac pointer, which macOS hides while you type text; any mouse movement brings it back.
@@ -68,6 +78,7 @@ final class OverlayController {
             return e
         }) { monitors.append(k) }
         observeState()
+        applyCursorStyle()
         placeBuddyAtRest(animated: false)
         let t = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkPointer() }
@@ -168,6 +179,12 @@ final class OverlayController {
     private func mouseMoved() {
         setIdleHidden(false)
         if pointerHidden { checkPointer() }
+        // Moving the Mac pointer clears "here it is" circles.
+        if let o = stickyOrigin {
+            let m = NSEvent.mouseLocation
+            if hypot(m.x - o.x, m.y - o.y) > Self.stickyDistance { clearSticky() }
+            return
+        }
         if isPointing {
             if hypot(NSEvent.mouseLocation.x - pointOrigin.x, NSEvent.mouseLocation.y - pointOrigin.y) > Self.returnDistance {
                 endPointing()
@@ -177,6 +194,28 @@ final class OverlayController {
         guard !settings.data.dockBuddy else { return }
         // Moves in lockstep with the real pointer (no easing, so it never lags behind).
         move(to: restPoint(), duration: 0)
+        emitTrail()
+    }
+
+    private func emitTrail() {
+        guard let h = buddyHost, buddy.mood != .hidden, buddy.opacity > 0 else { return }
+        trail.emit(at: buddy.position, in: h.root, scale: h.scale)
+    }
+
+    // MARK: Look
+
+    /// Applies the cursor design from settings (shape, colours, trail) to the buddy, trails and annotations.
+    func applyCursorStyle() {
+        let s = settings.data.cursor
+        buddy.apply(s)
+        if let h = buddyHost { buddy.setScale(h.scale) }
+        trail.style = s
+        var marker = CursorStyle.default
+        marker.trail = .glow
+        marker.color = CursorStyle.hex(s.inkColor)
+        marker.size = 0.7
+        markerTrail.style = marker
+        Annotation.ink = s.inkColor
     }
 
     func placeBuddyAtRest(animated: Bool) {
@@ -250,11 +289,63 @@ final class OverlayController {
         inkEnabled = true
         inkStrokes = []
         windows.forEach { $0.ignoresMouseEvents = false }
+        // Circling without clicking: follow the pointer and turn closed loops into marks.
+        hoverPoints = []
+        markerTrail.reset()
+        hoverTimer?.invalidate()
+        let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.hoverTick() }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        hoverTimer = t
+    }
+
+    private func hoverTick() {
+        guard inkEnabled else { hoverTimer?.invalidate(); hoverTimer = nil; return }
+        let p = NSEvent.mouseLocation
+        if let l = hoverPoints.last, hypot(p.x - l.x, p.y - l.y) < 2 { return }
+        // (The overlay takes mouse events while held, so the buddy is moved from here.)
+        if !settings.data.dockBuddy, !isPointing { move(to: restPoint(), duration: 0) }
+        guard let host = window(containing: p) else { return }
+        // A mouse drag is drawing already; don't double it.
+        if NSEvent.pressedMouseButtons != 0 { hoverPoints = []; return }
+        hoverPoints.append(p)
+        markerTrail.emit(at: host.local(p), in: host.annotations, scale: host.scale)
+        if hoverPoints.count > 600 { hoverPoints.removeFirst(200) }
+        if let loop = MarkerLoop.detect(hoverPoints) {
+            markLoop(Array(hoverPoints[loop]), in: host)
+            hoverPoints = [p]
+        }
+    }
+
+    /// A circle made by moving the pointer: drawn solid, and sent along like ink.
+    private func markLoop(_ pts: [CGPoint], in host: OverlayWindow) {
+        let path = CGMutablePath()
+        let local = pts.map { host.local($0) }
+        path.move(to: local[0])
+        local.dropFirst().forEach { path.addLine(to: $0) }
+        path.closeSubpath()
+        let l = Annotation.strokeLayer(path, scale: host.scale)
+        l.lineWidth = 5
+        host.annotations.addSublayer(l)
+        inkLayers.append(l)
+        inkStrokes.append(pts + [pts[0]])
+        if !Motion.reduceMotion {
+            let pop = CABasicAnimation(keyPath: "lineWidth")
+            pop.fromValue = 9
+            pop.toValue = 5
+            pop.duration = 0.25
+            l.add(pop, forKey: "pop")
+        }
+        Log.app.notice("marker: circled an area by moving the pointer (\(pts.count) points)")
     }
 
     /// Returns the strokes (global AppKit points) and fades the trail out after 1.5 s.
     func endInkCapture() -> [[CGPoint]] {
         inkEnabled = false
+        hoverTimer?.invalidate()
+        hoverTimer = nil
+        hoverPoints = []
         windows.forEach { $0.ignoresMouseEvents = true }
         let strokes = inkStrokes.filter { $0.count > 1 }
         let layers = inkLayers
@@ -282,7 +373,6 @@ final class OverlayController {
             inkPath = CGMutablePath()
             inkPath.move(to: lp)
             let l = Annotation.strokeLayer(inkPath, scale: host.scale)
-            l.strokeColor = NSColor.systemRed.cgColor
             l.lineWidth = 6
             host.annotations.addSublayer(l)
             inkLayers.append(l)
@@ -334,7 +424,7 @@ final class OverlayController {
         let heading = atan2(p.y - buddyPoint.y, p.x - buddyPoint.x)
         Log.app.notice("point: from \(self.buddyPoint.x, privacy: .public),\(self.buddyPoint.y, privacy: .public) to \(p.x, privacy: .public),\(p.y, privacy: .public) heading \(Double(heading) * 180 / Double.pi, privacy: .public)°")
         buddy.setHeading(heading, animated: true)
-        let landing = CGPoint(x: p.x - cos(heading) * BuddyCursorLayer.tipOffset, y: p.y - sin(heading) * BuddyCursorLayer.tipOffset)
+        let landing = buddy.landing(for: p, heading: heading)
         move(to: landing, duration: Motion.CA.flight, curved: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + Motion.CA.flight) { [weak self] in
             guard let self, self.isPointing else { return }
@@ -388,10 +478,7 @@ final class OverlayController {
             guard gen == annotationGen else { return nil }
             let rect = el.map { $0.frame.insetBy(dx: -10, dy: -8) }
                 ?? CGRect(x: raw.x - radius, y: raw.y - radius, width: radius * 2, height: radius * 2)
-            guard let host = window(containing: CGPoint(x: rect.midX, y: rect.midY)) else { return nil }
-            add(Annotation.strokeLayer(Annotation.jitteredEllipse(in: host.local(rect)), scale: host.scale), to: host, gen: gen)
-            // Buddy perches on the lower-right edge of the circle.
-            point(to: CGPoint(x: rect.maxX - rect.width * 0.1, y: rect.minY + rect.height * 0.1), label: label)
+            circle(rect, label: label)
             return TeachTarget(point: el?.center ?? raw, frame: el?.frame ?? rect, label: label)
 
         case .arrow(let fy, let fx, let ty, let tx, let label):
@@ -418,12 +505,107 @@ final class OverlayController {
         }
     }
 
+    // MARK: Circling
+
+    /// The buddy flies over and draws a circle around `rect` (global AppKit points) with its tip. The circle stays
+    /// until the Mac pointer moves (or a minute passes). With `traced: false` the circle just draws itself.
+    func circle(_ target: CGRect, label: String?, traced: Bool = true) {
+        guard let host = window(containing: CGPoint(x: target.midX, y: target.midY)) else { return }
+        // Keep the whole circle on screen (things in the menu bar or at an edge).
+        let bounds = host.screenRef.frame.insetBy(dx: 4, dy: 4)
+        let clipped = target.intersection(bounds)
+        let rect = clipped.isNull || clipped.width < 12 || clipped.height < 12 ? target : clipped
+        let local = host.local(rect)
+        let path = Annotation.jitteredEllipse(in: local, wobble: min(3, max(1.2, rect.width / 80)))
+        let draw = Motion.reduceMotion ? 0 : 0.75
+        stickyGen += 1
+        let gen = stickyGen
+        stickyOrigin = NSEvent.mouseLocation
+        let expire = DispatchWorkItem { [weak self] in
+            guard let self, self.stickyGen == gen else { return }
+            self.clearSticky()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60, execute: expire)
+
+        func strokeIt() {
+            let l = Annotation.strokeLayer(path, scale: host.scale)
+            host.annotations.addSublayer(l)
+            stickyLayers.append(l)
+            if draw > 0 {
+                let a = CABasicAnimation(keyPath: "strokeEnd")
+                a.fromValue = 0
+                a.toValue = 1
+                a.duration = draw
+                a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                l.add(a, forKey: "drawOn")
+            }
+            if let label {
+                let b = LabelBubbleLayer(label, scale: host.scale)
+                let size = b.bounds.size
+                let bounds = host.root.bounds
+                var pos = CGPoint(x: local.midX, y: local.minY - size.height / 2 - 12)
+                if pos.y < size.height { pos.y = local.maxY + size.height / 2 + 12 }
+                pos.x = min(max(size.width / 2 + 8, pos.x), bounds.maxX - size.width / 2 - 8)
+                b.position = pos
+                host.annotations.addSublayer(b)
+                stickyLayers.append(b)
+            }
+        }
+        guard traced else { strokeIt(); return }
+
+        // Fly to where the circle starts, then trace it.
+        let start = Annotation.startPoint(of: path)
+        let startGlobal = CGPoint(x: start.x + host.screenRef.frame.minX, y: start.y + host.screenRef.frame.minY)
+        returnWork?.cancel()
+        isPointing = true
+        pointOrigin = NSEvent.mouseLocation
+        applyState()
+        buddy.setHeading(atan2(startGlobal.y - buddyPoint.y, startGlobal.x - buddyPoint.x), animated: true)
+        move(to: startGlobal, duration: Motion.reduceMotion ? 0 : Motion.CA.flight, curved: true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (Motion.reduceMotion ? 0 : Motion.CA.flight)) { [weak self] in
+            guard let self, self.stickyGen == gen, self.buddyHost === host else { return }
+            strokeIt()
+            let end = Annotation.endPoint(of: path)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            self.buddy.position = end
+            CATransaction.commit()
+            self.buddyPoint = CGPoint(x: end.x + host.screenRef.frame.minX, y: end.y + host.screenRef.frame.minY)
+            if draw > 0 {
+                let a = CAKeyframeAnimation(keyPath: "position")
+                a.path = path
+                a.duration = draw
+                a.calculationMode = .paced
+                a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                if self.buddy.cursorStyle.shape.rotates { a.rotationMode = .rotateAuto }
+                self.buddy.add(a, forKey: "move")
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + draw) { [weak self] in
+                guard let self, self.stickyGen == gen else { return }
+                self.buddy.setHeading(atan2(local.midY - end.y, local.midX - end.x), animated: true)
+                self.buddy.bounce()
+            }
+        }
+    }
+
+    /// Clears circles that wait for the pointer to move, and sends the buddy home.
+    func clearSticky() {
+        stickyGen += 1
+        stickyOrigin = nil
+        stickyLayers.forEach { fadeOut($0) }
+        stickyLayers = []
+        endPointing()
+    }
+
     private func snap(_ p: CGPoint, _ primaryH: CGFloat) async -> AXInspector.Element? {
         await Task.detached(priority: .userInitiated) { AXInspector.snap(p, primaryHeight: primaryH) }.value
     }
 
     func clearAnnotations() {
         annotationGen += 1
+        stickyGen += 1
+        stickyOrigin = nil
+        stickyLayers = []
         for w in windows {
             for l in w.annotations.sublayers ?? [] { fadeOut(l) }
         }
@@ -478,6 +660,22 @@ final class OverlayController {
         else if deg >= 1000 { buddy.setHeading(CGFloat((deg - 1000) * Double.pi / 180), animated: true) }
         else { buddy.setHeading(a, animated: false) }
     }
+
+    /// Checks: draws what the overlay on the main screen shows (final state, no animations) into a PNG.
+    func debugRender(to url: URL) {
+        guard let w = windows.first else { return }
+        let size = w.root.bounds.size, s = w.scale
+        guard let ctx = CGContext(data: nil, width: Int(size.width * s), height: Int(size.height * s), bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return }
+        ctx.setFillColor(CGColor(gray: 0.85, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: size.width * s, height: size.height * s))
+        ctx.scaleBy(x: s, y: s)
+        w.root.render(in: ctx)
+        if let img = ctx.makeImage() { try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?.write(to: url) }
+    }
+
+    var hasStickyCircle: Bool { stickyOrigin != nil && !stickyLayers.isEmpty }
 
     /// Demo / tutorial: circle the Apple menu on the main display.
     func demo() {

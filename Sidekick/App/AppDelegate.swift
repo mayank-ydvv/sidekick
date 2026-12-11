@@ -196,6 +196,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
+        if let out = LaunchFlags.string("circleProbe") {
+            // Checks: the buddy circles the Apple menu; prints where things ended up and saves the overlay.
+            Task { @MainActor in
+                let o = env.coordinator.overlay
+                o.start()
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                guard let screen = NSScreen.screens.first else { exit(1) }
+                let r = CGRect(x: screen.frame.minX + 8, y: screen.frame.maxY - NSStatusBar.system.thickness, width: 30, height: NSStatusBar.system.thickness)
+                o.circle(r.insetBy(dx: -10, dy: -6), label: "the apple menu")
+                try? await Task.sleep(nanoseconds: 1_600_000_000)
+                print("CIRCLE sticky=\(o.hasStickyCircle) buddy=\(Int(o.buddyPoint.x)),\(Int(o.buddyPoint.y)) target=\(Int(r.midX)),\(Int(r.midY))")
+                o.debugRender(to: URL(fileURLWithPath: out))
+                fflush(stdout)
+                exit(0)
+            }
+            return
+        }
         if let folder = LaunchFlags.string("readmeGif") {
             Task { await ReadmeShots.runGif(env: env, folder: folder) }
             return

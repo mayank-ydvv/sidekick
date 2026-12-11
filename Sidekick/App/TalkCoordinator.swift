@@ -75,6 +75,8 @@ final class TalkCoordinator {
     private let clicks = ClickObserver()
     private let skills = AppSkillsLoader()
     private var inkStrokes: [[CGPoint]] = []
+    /// Where the user's marks were (0–1000 screenshot box), told to the AI with the question.
+    private var inkArea: String?
 
     // Timing marks (systemUptime seconds)
     private var tArmed: TimeInterval = 0
@@ -162,7 +164,9 @@ final class TalkCoordinator {
             do {
                 // Read names off the screen while the user is still speaking (helps Whisper spell them).
                 var shot = try await capturer.capture(readBrowserURL: readURL)
-                shot.vocabulary = Vocabulary.fromScreen(shot.image)
+                // One OCR pass: names for Whisper, and positions for "where is X written".
+                shot.text = ScreenText.read(shot.image)
+                shot.vocabulary = Vocabulary.names(in: shot.text.map(\.text))
                 return shot
             }
             catch {
@@ -424,6 +428,24 @@ final class TalkCoordinator {
             return
         }
 
+        // "where is checkout written?": find it with OCR and circle it right away (no AI round trip).
+        if !waitingForAnswer, let query = FindText.query(text), let shot = await capture?.value, !Task.isCancelled {
+            let hits = FindText.find(query, in: shot.text)
+            if let first = hits.first {
+                Log.app.notice("found on screen: \(hits.count) match(es)")
+                overlay.clearAnnotations()
+                overlay.circle(FindText.screenRect(first, mapper: shot.mapper), label: nil)
+                for extra in hits.dropFirst() { overlay.circle(FindText.screenRect(extra, mapper: shot.mapper), label: nil, traced: false) }
+                let reply = hits.count == 1 ? "here it is" : "found it in \(hits.count) places"
+                state.reply = reply
+                state.timings["found on screen"] = 1
+                inkStrokes = []
+                speak(reply)
+                finishTurn()
+                return
+            }
+        }
+
         state.phase = .thinking
         let waitShot = now
         var shot = await capture?.value
@@ -431,7 +453,9 @@ final class TalkCoordinator {
         state.timings["wait for screenshot"] = Int((now - waitShot) * 1000)
         let strokes = inkStrokes
         inkStrokes = []
+        inkArea = nil
         if !strokes.isEmpty, let s = shot {
+            inkArea = MarkerLoop.describe(strokes, mapper: s.mapper)
             shot = await Task.detached(priority: .userInitiated) { ScreenCapturer.burnInk(strokes, into: s) }.value
         }
         await ask(userText: text, shot: shot, inked: !strokes.isEmpty)
@@ -452,7 +476,10 @@ final class TalkCoordinator {
         ctx.appSkill = skills.skill(bundleID: shot?.bundleID, url: shot?.url) ?? ""
         ctx.activeSkills = [mem.skills, SettingsMap.promptBlock].filter { !$0.isEmpty }.joined(separator: "\n")
         var prompt = userText
-        if inked { prompt += "\n(The user drew red ink on the screenshot to mark an area. Focus on the marked area.)" }
+        if inked {
+            let area = inkArea.map { " around \($0) on the 0–1000 screenshot scale" } ?? ""
+            prompt += "\n(The user circled or marked something on the screen; it's drawn in red on the screenshot\(area). Their question is about what's inside the mark: look closely at it and answer about that.)"
+        }
         if teaching.isActive, let step = teaching.stepLabel { prompt += "\n(We're in a step-by-step lesson, currently on \(step).)" }
         if let f = fieldAtPress {
             prompt += f.selected.isEmpty
