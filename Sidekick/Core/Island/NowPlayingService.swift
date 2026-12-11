@@ -33,6 +33,9 @@ final class NowPlayingService {
     }
 
     private(set) var track: Track?
+
+    /// README screenshots: a sample song.
+    func showDemo(_ t: Track) { track = t }
     /// Music shows in the closed notch while playing, and for 10 s after pausing.
     private(set) var showInClosedNotch = false
 

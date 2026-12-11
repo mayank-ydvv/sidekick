@@ -169,6 +169,12 @@ final class AICommandRunner {
         task = Task { [weak self] in await self?.execute(c, plan: AICommands.Plan(text: text, source: .selection, autoReplace: false)) }
     }
 
+    /// README screenshots: shows a finished answer without calling the AI.
+    func showDemo(_ c: AICommand, input: String, output: String) {
+        command = c; self.input = input; self.output = output; source = .selection; note = nil; phase = .done; isVisible = true
+        onShowCard?()
+    }
+
     /// Waits for the current command to finish (probes).
     func wait() async { await task?.value }
 

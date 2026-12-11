@@ -52,7 +52,9 @@ final class AppEnvironment {
 
     init() {
         // Keys saved by older versions move out of the macOS Keychain once (never while unit tests run).
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil { Keychain.migrateLegacy() }
+        // (Not in a throwaway demo home: the README screenshots must never pick up real keys.)
+        let env = ProcessInfo.processInfo.environment
+        if env["XCTestConfigurationFilePath"] == nil, env["CFFIXED_USER_HOME"] == nil { Keychain.migrateLegacy() }
         defer { Self.current = self }
         usage = UsageStore(prices: settings.data.prices, budget: settings.data.dailyBudgetUSD)
         gemini = GeminiClient(apiKey: { Keychain.get(Keychain.geminiAccount) }, providers: providers)

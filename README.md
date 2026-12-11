@@ -15,6 +15,45 @@ macOS 14.2+ on Apple silicon · free · updates itself · [all releases](https:/
 
 ---
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/notch-home.png" width="760" alt="The notch opened: music, weather, a timer and today's calendar">
+  <br><sub>Hover over the notch: music, weather, timers and your next event.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/chat.png" width="760" alt="Chat in the notch, explaining a Swift error with code examples">
+  <br><sub>Chat right from the notch, with code blocks, history and search.</sub>
+</p>
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/ai-command.png" alt="A summarize card showing three bullet points">
+      <br><sub>Select text anywhere and press a key: summarize, fix grammar, shorten, translate.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/notch-notes.png" alt="Quick notes in the notch">
+      <br><sub>Quick notes, a file tray and clipboard history live in the notch too.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/welcome.png" alt="The welcome screen">
+      <br><sub>A short welcome walks you through setup.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/settings-shortcuts.png" alt="Settings: keyboard shortcuts and AI commands">
+      <br><sub>Every key and AI command can be changed.</sub>
+    </td>
+  </tr>
+</table>
+
+<sub>Screenshots use sample data. Retake them with `./scripts/readme-shots.sh`.</sub>
+
+---
+
 ## What it can do
 
 ### 🎙️ Talk to your Mac

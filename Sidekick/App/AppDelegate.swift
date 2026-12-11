@@ -196,6 +196,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
+        if let folder = LaunchFlags.string("readmeShots") {
+            Task { await ReadmeShots.run(env: env, folder: folder) }
+            return
+        }
         if let folder = LaunchFlags.string("snapshotUI") {
             Task { await UISnapshot.run(env: env, folder: folder) }
             return

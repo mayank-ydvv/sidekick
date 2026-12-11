@@ -355,6 +355,7 @@ private struct CalendarCard: View {
     }
 
     private func loadNext() {
+        if DemoMode.active { next = ("design review", "3:30 pm"); return }
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return }
         let store = EKEventStore(), now = Date()
         let end = Calendar.current.startOfDay(for: now).addingTimeInterval(86_400)

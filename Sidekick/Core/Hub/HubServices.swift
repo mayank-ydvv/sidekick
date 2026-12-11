@@ -19,12 +19,16 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
 
     private(set) var now: Now?
     private(set) var status: String = "loading weather…"
+
+    /// README screenshots: sample weather, no location.
+    func showDemo(_ n: Now) { now = n; status = "" }
     private let location = CLLocationManager()
     private var lastFix: CLLocation?
     private var timer: Timer?
     private var started = false
 
     func start() {
+        if DemoMode.active { return }
         guard !started else { refreshIfStale(); return }
         started = true
         location.delegate = self
