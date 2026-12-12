@@ -156,7 +156,9 @@ final class NotchAndChatTests: XCTestCase {
         XCTAssertTrue(g.isHotspot(CGPoint(x: 657, y: 980), screenTop: 982))   // within ±4 pt
         XCTAssertFalse(g.isHotspot(CGPoint(x: 650, y: 980), screenTop: 982))  // beside it (menu bar / tabs)
         XCTAssertFalse(g.isHotspot(CGPoint(x: 600, y: 980), screenTop: 982))
-        XCTAssertFalse(g.isHotspot(CGPoint(x: 700, y: 960), screenTop: 982))  // below the 6 pt band
+        XCTAssertTrue(g.isHotspot(CGPoint(x: 700, y: 960), screenTop: 982))   // lower part of the notch
+        XCTAssertTrue(g.isHotspot(CGPoint(x: 700, y: 950), screenTop: 982))   // its bottom edge
+        XCTAssertFalse(g.isHotspot(CGPoint(x: 700, y: 945), screenTop: 982))  // below it (tabs, toolbar)
     }
 
     func testVirtualNotchOnExternalDisplay() {

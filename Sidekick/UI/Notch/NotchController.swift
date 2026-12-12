@@ -290,10 +290,10 @@ final class NotchController {
 
     /// Two readings in a row must agree, so the Space-switch animation can't make the notch flicker.
     private func checkFullscreen() {
+        ensurePanelOnScreen()
         let space = FullscreenDetector.isFullscreen(on: screen)
-        // Mouse-moved events near the top edge aren't always delivered in a full-screen Space, so hover is
-        // also checked by reading the pointer position there.
-        setHoverPolling(space)
+        fullscreenSpace = space
+        updateHoverPolling()
         let m = media()
         let now = Self.hidesForVideo(fullscreenSpace: space, frontApp: NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
                                      mediaApp: m?.app, playing: m?.playing ?? false, hiddenNow: fullscreen)
@@ -315,6 +315,16 @@ final class NotchController {
         return playing || hiddenNow
     }
 
+    private var fullscreenSpace = false
+
+    /// Mouse-moved events aren't always delivered near the top edge: not while the pointer is over Sidekick's own
+    /// notch window, and not always in a full-screen Space. So while the pointer is near the top (or a full-screen
+    /// app is showing), hover is also checked by reading the pointer position 20 times a second.
+    private func updateHoverPolling() {
+        let nearTop = NSEvent.mouseLocation.y >= screen.frame.maxY - 80
+        setHoverPolling(fullscreenSpace || nearTop)
+    }
+
     private func setHoverPolling(_ on: Bool) {
         guard on != (hoverPoll != nil) else { return }
         if on {
@@ -322,7 +332,9 @@ final class NotchController {
             // with the pointer elsewhere isn't closed by the poll.
             let t = Timer(timeInterval: 1.0 / 20, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, !self.ui.isOpen else { return }
+                    guard let self else { return }
+                    self.updateHoverPolling()
+                    guard !self.ui.isOpen else { return }
                     self.mouseMoved()
                 }
             }
@@ -340,28 +352,57 @@ final class NotchController {
     func applyPresence() {
         // During a full-screen video only what you'd otherwise miss shows: volume, brightness, timers… (not music or the idle notch).
         let show = !fullscreen || ui.isOpen || ui.activity != .none || ui.island?.alert != nil
+        if show, !panel.isVisible { panel.orderFrontRegardless() }
         guard show == panelHidden else { return }
         panelHidden = !show
         Log.app.notice("notch \(show ? "shown" : "hidden", privacy: .public)")
-        if show {
-            panel.alphaValue = 0
-            panel.orderFrontRegardless()
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.2
-                panel.animator().alphaValue = 1
-            }
-        } else {
-            dwell?.cancel(); dwell = nil
-            NSAnimationContext.runAnimationGroup({ ctx in
-                ctx.duration = 0.25
-                panel.animator().alphaValue = 0
-            }, completionHandler: { [weak self] in
-                MainActor.assumeIsolated {
-                    guard let self, self.panelHidden else { return }
-                    self.panel.orderOut(nil)
-                }
-            })
+        // The window is never taken off screen: hidden means transparent and click-through. Ordering it out and back
+        // in during a full-screen switch can pin it to a single Space, where it then "opens" out of sight.
+        panel.ignoresMouseEvents = !show
+        if !show { dwell?.cancel(); dwell = nil }
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = show ? 0.2 : 0.25
+            panel.animator().alphaValue = show ? 1 : 0
         }
+    }
+
+    // MARK: Self-check
+
+    private var offScreenTicks = 0
+    private var nextRepair = Date.distantPast
+    private var repairBackoff: TimeInterval = 2
+
+    /// Every half second: is the notch window really on the Space you're looking at? If macOS dropped it (or it got
+    /// pinned to another Space), it's rebuilt, so the notch can never stay dead until a restart.
+    private func ensurePanelOnScreen() {
+        guard !ui.poppedOut else { return }
+        if panel.isVisible && panel.isOnActiveSpace {
+            offScreenTicks = 0
+            repairBackoff = 2
+            return
+        }
+        offScreenTicks += 1
+        guard offScreenTicks >= 2, Date() >= nextRepair else { return }   // ignore the Space-switch animation
+        offScreenTicks = 0
+        nextRepair = Date().addingTimeInterval(repairBackoff)
+        repairBackoff = min(repairBackoff * 2, 60)
+        Log.app.error("notch window wasn't on the current Space (visible: \(self.panel.isVisible, privacy: .public)); rebuilt it")
+        rebuildPanel()
+    }
+
+    /// A fresh window with the same content, frame and state; the old one is removed.
+    private func rebuildPanel() {
+        let old = panel
+        let fresh = NotchPanel()
+        let view = old.contentView
+        old.contentView = NSView()
+        fresh.contentView = view
+        fresh.setFrame(old.frame, display: false)
+        fresh.alphaValue = panelHidden ? 0 : 1
+        fresh.ignoresMouseEvents = panelHidden
+        fresh.orderFrontRegardless()
+        old.orderOut(nil)
+        panel = fresh
     }
 
     func content() -> AnyView { makeContent(self) }
@@ -400,17 +441,18 @@ final class NotchController {
     // MARK: Hover
 
     private func mouseMoved() {
+        if hoverPoll == nil { updateHoverPolling() }
         guard !ui.poppedOut else { return }
         let p = NSEvent.mouseLocation
         if !ui.isOpen {
-            // Also in full screen: the resting notch is hidden there, but hovering it still opens the panel.
+            // Also during a full-screen video: the resting notch is hidden there, but hovering it still opens the panel.
             if hoverEnabled(), geometry.isHotspot(p, screenTop: screen.frame.maxY) {
                 if dwell == nil {
                     let w = DispatchWorkItem { [weak self] in
                         guard let self else { return }
                         self.dwell = nil
                         if self.geometry.isHotspot(NSEvent.mouseLocation, screenTop: self.screen.frame.maxY) {
-                            Log.app.notice("notch opened by hover\(self.fullscreen ? " (full screen)" : "", privacy: .public)")
+                            Log.app.notice("notch opened by hover\(self.fullscreen ? " (full-screen video)" : "", privacy: .public), on this Space: \(self.panel.isOnActiveSpace, privacy: .public)")
                             if self.ui.hubTab == .chat { self.ui.hubTab = .home }
                             self.open(.peek)
                         }

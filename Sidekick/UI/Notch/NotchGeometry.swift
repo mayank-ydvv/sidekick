@@ -29,9 +29,9 @@ struct NotchGeometry: Equatable {
                          safeTop: screen.safeAreaInsets.top, menuBarHeight: menuBar > 0 ? menuBar : NSStatusBar.system.thickness)
     }
 
-    /// O(1) hover check: pointer in the top 6 pt band and on the notch itself (± 4 pt), so heading for the menu
-    /// bar or a browser tab next to it doesn't open the panel.
+    /// O(1) hover check: pointer anywhere on the notch itself (± 4 pt sideways, down to its bottom edge). Nothing else
+    /// lives behind the notch, while the menu bar items and browser tabs beside or below it don't count.
     func isHotspot(_ p: CGPoint, screenTop: CGFloat) -> Bool {
-        p.y >= screenTop - 6 && p.x >= rect.minX - 4 && p.x <= rect.maxX + 4
+        p.y >= screenTop - rect.height && p.x >= rect.minX - 4 && p.x <= rect.maxX + 4
     }
 }

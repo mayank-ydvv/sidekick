@@ -524,3 +524,5 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 
 ## Unreleased
 - The notch no longer disappears when an app like WhatsApp, a browser or an editor is full screen. It only gets out of the way for a full-screen video (the app in front is the one playing), and stays hidden if you pause it. Hovering the notch in full screen is also checked from the pointer position, so it opens even when macOS doesn't send mouse events there.
+- Fixed the notch sometimes not opening at all until Sidekick restarted. Hiding it for a full-screen video took its window off the screen, and when it came back during a full-screen switch macOS could pin it to a single desktop, so hovering "opened" it out of sight. The notch window now never leaves the screen (it just turns see-through and click-through), and Sidekick checks twice a second that it is on the desktop you're looking at, rebuilding it if not.
+- Hovering anywhere on the notch opens it, not just the top few pixels, and hover is also checked from the pointer position near the top edge, so a missed mouse event can't stop it opening.
