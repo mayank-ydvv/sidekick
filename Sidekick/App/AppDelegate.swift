@@ -297,6 +297,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        if env.agent.isActive { env.agent.cancel() }
         env.coordinator.cancelAll()
         env.hotkeys.stop()
     }

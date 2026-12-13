@@ -167,6 +167,10 @@ final class AppEnvironment {
             self.agent.start(task: text, context: "Previous task: \(self.agent.task)")
         }
         agent.onShow = { [weak self] in self?.agentCard.show() }
+        agent.nowPlaying = { [weak self] in
+            guard let t = self?.island.nowPlaying.track else { return nil }
+            return (t.title, t.artist, t.playing)
+        }
         observeAgentStatus()
         agent.onFinished = { [weak self] summary, files, buddy in
             guard let self else { return }
@@ -253,6 +257,7 @@ final class AppEnvironment {
     }
 
     func launch() {
+        Task { [db] in await AgentRunner.closeStaleRuns(db) }
         installHotkeysIfNeeded()
         loadWhisper(settings.data.whisperModel)
         Task { await capturer.warm() }

@@ -114,3 +114,59 @@ final class AgentToolTests: XCTestCase {
         }
     }
 }
+
+/// The agent must stop on its own: no endless "checking", no pressing play twice.
+final class AgentStopTests: XCTestCase {
+    private func progress(_ calls: [(String, [String: Any])]) -> AgentProgress {
+        var p = AgentProgress()
+        for (n, a) in calls { p.record(n, a) }
+        return p
+    }
+
+    func testLookingAgainAndAgainStops() {
+        XCTAssertNil(progress([("ui_read", [:]), ("ui_read", [:])]).stall())
+        XCTAssertNotNil(progress([("ui_click", ["id": 4]), ("ui_read", [:]), ("ui_read", [:]), ("ui_read", [:])]).stall())
+        // Different searches are research, not a loop.
+        XCTAssertNil(progress([("web_search", ["query": "a"]), ("web_search", ["query": "b"]), ("web_search", ["query": "c"])]).stall())
+    }
+
+    func testRepeatingAnActionThatAlreadyRanStops() {
+        // play, check, play again, check, play again → stuck (each press toggles play/pause).
+        let loop: [(String, [String: Any])] = [("ui_key", ["combo": "space"]), ("ui_read", [:]), ("ui_key", ["combo": "space"]),
+                                               ("ui_read", [:]), ("ui_key", ["combo": "space"])]
+        XCTAssertNotNil(progress(loop).stall())
+        XCTAssertNil(progress(Array(loop.prefix(3))).stall())
+        // Moving down a list with checks in between is fine.
+        let list: [(String, [String: Any])] = [("ui_key", ["combo": "down"]), ("ui_read", [:]), ("ui_key", ["combo": "down"]),
+                                               ("ui_read", [:]), ("ui_key", ["combo": "down"])]
+        XCTAssertNil(progress(list).stall())
+        // Typing in a row without checking isn't a loop either.
+        XCTAssertNil(progress([("ui_click", ["id": 2]), ("ui_click", ["id": 2]), ("ui_click", ["id": 2])]).stall())
+    }
+
+    func testPlaybackTasks() {
+        XCTAssertTrue(AgentRunner.wantsPlayback("Open Apple Music, go to the Songs/Favorites list in the sidebar, and play the first song in that list."))
+        XCTAssertTrue(AgentRunner.wantsPlayback("youtube pe lofi bajao"))
+        XCTAssertFalse(AgentRunner.wantsPlayback("make a playlist of my top songs"))
+        XCTAssertFalse(AgentRunner.wantsPlayback("pause the music"))
+        XCTAssertFalse(AgentRunner.wantsPlayback("open apple music"))
+    }
+
+    func testPlaybackStarted() {
+        // A paused track that then starts playing.
+        XCTAssertTrue(AgentRunner.playbackStarted(before: ("track one", false), now: ("track one", true)))
+        XCTAssertTrue(AgentRunner.playbackStarted(before: ("old", true), now: ("new", true)))
+        XCTAssertTrue(AgentRunner.playbackStarted(before: nil, now: ("song", true)))
+        XCTAssertFalse(AgentRunner.playbackStarted(before: ("song", true), now: ("song", true)))   // was already playing
+        XCTAssertFalse(AgentRunner.playbackStarted(before: ("song", false), now: ("song", false)))
+        XCTAssertFalse(AgentRunner.playbackStarted(before: ("song", false), now: nil))
+    }
+
+    func testSayingStopEndsARunningTask() {
+        XCTAssertTrue(AgentRunner.isStopWord("stop"))
+        XCTAssertTrue(AgentRunner.isStopWord("Cancel that."))
+        XCTAssertTrue(AgentRunner.isStopWord("ruko"))
+        XCTAssertFalse(AgentRunner.isStopWord("how do I stop the timer on my phone"))
+        XCTAssertFalse(AgentRunner.isStopWord("what's the weather"))
+    }
+}

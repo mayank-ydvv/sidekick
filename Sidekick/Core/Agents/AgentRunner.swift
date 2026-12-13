@@ -29,6 +29,8 @@ final class AgentRunner {
 
     static let stepTimeout: TimeInterval = 90
     static let toolTimeout: TimeInterval = 60
+    /// Working time a run may take (time spent waiting for the user doesn't count).
+    static let runBudget: TimeInterval = 300
 
     private(set) var status: Status = .idle
     private(set) var task = ""
@@ -51,6 +53,8 @@ final class AgentRunner {
     private(set) var buddy: BuddyRecord?
     var buddyMemory: (BuddyRecord) -> String = { _ in "" }
     var onShow: (() -> Void)?
+    /// What's playing right now (title, artist, playing), so a "play …" task ends the moment it plays.
+    var nowPlaying: () -> (title: String, artist: String, playing: Bool)? = { nil }
     /// Runs in the background with no task card (it only appears when the run needs the user),
     /// so the safety countdown is skipped — Esc still cancels.
     var quietRuns = true
@@ -67,6 +71,8 @@ final class AgentRunner {
     /// Computer use is allowed per task, asked once on the first ui_* action.
     private var computerUseAllowed = false
     private var tools: [AgentTool] = []
+    private var progress = AgentProgress()
+    private var waitedForUser: TimeInterval = 0
 
     init(gemini: GeminiClient, settings: AppSettings, usage: UsageStore, memory: MemoryStore, db: AppDatabase) {
         self.gemini = gemini
@@ -141,13 +147,21 @@ final class AgentRunner {
             approve(yes); return true
         case .asking:
             reply(transcript); return true
-        case .countdown:
-            let t = transcript.lowercased()
-            if t.contains("cancel") || t.contains("stop") || t.contains("ruk") { cancel(); return true }
-            return false
+        case .countdown, .running:
+            // "stop" / "cancel" ends the task, even after it has started.
+            guard Self.isStopWord(transcript) else { return false }
+            cancel(); return true
         default:
             return false
         }
+    }
+
+    /// A short "stop" / "cancel" / "ruko" (not a longer request that happens to contain "stop").
+    nonisolated static func isStopWord(_ transcript: String) -> Bool {
+        let words = transcript.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init)
+        guard !words.isEmpty, words.count <= 4 else { return false }
+        let stops: Set<String> = ["stop", "cancel", "ruk", "ruko", "rukk", "bas", "enough", "abort", "halt"]
+        return words.contains(where: stops.contains)
     }
 
     // MARK: Loop
@@ -168,6 +182,13 @@ final class AgentRunner {
             try r.insert(db)
             return r
         }
+
+        progress = AgentProgress()
+        waitedForUser = 0
+        let started = ProcessInfo.processInfo.systemUptime
+        let wantsPlayback = Self.wantsPlayback(task)
+        let playingBefore = nowPlaying()
+        Log.ai.notice("agent started\(wantsPlayback ? " (playback task)" : "")")
 
         let ctx = ToolContext(outputFolder: outputFolder,
                               allowedFolders: settings.data.agentFolders.map { URL(fileURLWithPath: $0) },
@@ -199,8 +220,13 @@ final class AgentRunner {
         var thinking = await gemini.effectiveThinking(model: model, requested: model == settings.data.smartModel ? settings.data.smartThinkingLevel
                                                       : model == settings.data.cheapModel ? "minimal" : "low")
 
-        for _ in 0..<Self.maxSteps {
+        for round in 0..<Self.maxSteps {
             if Task.isCancelled { return }
+            // Never run forever: stop when the working time is used up.
+            let worked = ProcessInfo.processInfo.systemUptime - started - waitedForUser
+            if worked > Self.runBudget {
+                return finish(.failed("it was taking too long, so i stopped"))
+            }
             var body: [String: Any] = [
                 "systemInstruction": ["parts": [["text": system]]],
                 "contents": contents,
@@ -208,6 +234,7 @@ final class AgentRunner {
             ]
             if thinking != "off" { body["generationConfig"] = ["thinkingConfig": ["thinkingLevel": thinking]] }
             let data: Data
+            let t0 = ProcessInfo.processInfo.systemUptime
             do {
                 let bodyData = try JSONSerialization.data(withJSONObject: body)
                 let stepModel = model
@@ -239,6 +266,7 @@ final class AgentRunner {
                 return finish(.failed(error.localizedDescription))
             }
             let parsed = Self.parse(data)
+            Log.ai.notice("agent round \(round + 1): model \(Int((ProcessInfo.processInfo.systemUptime - t0) * 1000))ms, \(parsed.calls.count) tool call(s)")
             if let u = parsed.usage { usage.record(model: model, usage: u) }
             guard let content = parsed.content else { return finish(.failed("got an empty reply from the model")) }
             contents.append(content)   // echo the model turn verbatim (keeps thought signatures)
@@ -261,11 +289,25 @@ final class AgentRunner {
             // Only the newest screenshot is kept in context (older ones are dropped to save tokens).
             if !images.isEmpty { Self.dropOldImages(&contents) }
             contents.append(["role": "user", "parts": responses + images.suffix(1)])
+            saveProgress()
+
+            // "Play …": the job is done the moment something starts playing. Stop here, before the
+            // model "checks" again and presses play/pause a second time (which pauses it).
+            if wantsPlayback, parsed.calls.contains(where: { !AgentProgress.isLook($0.name) }),
+               let now = await waitForPlayback(since: playingBefore) {
+                let who = now.artist.isEmpty ? "" : " by \(now.artist)"
+                return finish(.done("done — \(now.title.isEmpty ? "it's" : "\"\(now.title)\"\(who) is") playing."))
+            }
+            if let reason = progress.stall() {
+                Log.ai.error("agent stopped: \(reason, privacy: .public)")
+                return finish(.failed("i got stuck (\(reason)), so i stopped"))
+            }
         }
         finish(.failed("stopped after \(Self.maxSteps) steps"))
     }
 
     private func execute(_ call: FunctionCall, ctx: ToolContext) async -> ToolResult {
+        progress.record(call.name, call.args)
         if call.name == "ask_user", headless {
             _ = addStep("skipped a question (routine)")
             return ToolResult(text: "the user isn't available; make a reasonable assumption")
@@ -274,7 +316,9 @@ final class AgentRunner {
             let q = call.args["question"] as? String ?? "can you tell me more?"
             let i = addStep("asked: \(q)")
             status = .asking(q)
+            let w0 = ProcessInfo.processInfo.systemUptime
             let a: String? = await withCheckedContinuation { answer = $0 }
+            waitedForUser += ProcessInfo.processInfo.systemUptime - w0
             status = .running
             setStep(i, a == nil ? .declined : .done)
             return ToolResult(text: a ?? "the user didn't answer; make a reasonable assumption")
@@ -292,27 +336,60 @@ final class AgentRunner {
         if auto, ComputerUse.isComputerUse(call.name) { computerUseAllowed = true }
         if ComputerUse.isComputerUse(call.name), !computerUseAllowed {
             status = .needsApproval("allow sidekick to use your mac for this task?")
+            let w0 = ProcessInfo.processInfo.systemUptime
             let ok: Bool = await withCheckedContinuation { decision = $0 }
+            waitedForUser += ProcessInfo.processInfo.systemUptime - w0
             status = .running
             guard ok else { setStep(i, .declined); return .error("the user didn't allow computer use; explain what they can do instead") }
             computerUseAllowed = true
         }
         if tool.requiresConfirmation(call.args, ctx), !(auto && !Self.isRisky(call)) {
             status = .needsApproval(summary)
+            let w0 = ProcessInfo.processInfo.systemUptime
             let ok: Bool = await withCheckedContinuation { decision = $0 }
+            waitedForUser += ProcessInfo.processInfo.systemUptime - w0
             status = .running
             guard ok else { setStep(i, .declined); return .error("the user declined this action") }
         }
         do {
             let args = call.args
+            let t0 = ProcessInfo.processInfo.systemUptime
             let r = try await withTimeout(Self.toolTimeout) { try await tool.run(args, ctx) }
+            Log.ai.notice("agent tool \(call.name, privacy: .public) \(Int((ProcessInfo.processInfo.systemUptime - t0) * 1000))ms\(r.isError ? " (error)" : "")")
             setStep(i, r.isError ? .failed : .done)
             files += r.files.filter { !files.contains($0) }
             return r
         } catch {
             setStep(i, .failed)
+            Log.ai.error("agent tool \(call.name, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
             return .error(error.localizedDescription)
         }
+    }
+
+    /// Waits briefly for the player to report the new track (it updates a moment after the click).
+    private func waitForPlayback(since before: (title: String, artist: String, playing: Bool)?) async -> (title: String, artist: String, playing: Bool)? {
+        for _ in 0..<8 {
+            if let now = nowPlaying(), Self.playbackStarted(before: before.map { ($0.title, $0.playing) }, now: (now.title, now.playing)) {
+                return now
+            }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            if Task.isCancelled { return nil }
+        }
+        return nil
+    }
+
+    /// The task asks to play something (a song, a video, a playlist).
+    nonisolated static func wantsPlayback(_ task: String) -> Bool {
+        let words = Set(task.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init))
+        if !words.isDisjoint(with: ["pause", "stop", "mute"]) { return false }
+        return !words.isDisjoint(with: ["play", "playing", "bajao", "chalao", "lagao"])
+    }
+
+    /// Something new is playing: playback went from stopped/paused to playing, or the track changed.
+    nonisolated static func playbackStarted(before: (title: String, playing: Bool)?, now: (title: String, playing: Bool)?) -> Bool {
+        guard let now, now.playing else { return false }
+        guard let before else { return true }
+        return !before.playing || before.title != now.title
     }
 
     /// Even with auto-approve, shell commands that can destroy data or change the system still ask first.
@@ -344,6 +421,7 @@ final class AgentRunner {
     private func finish(_ s: Status) {
         status = s
         work = nil
+        Log.ai.notice("agent finished: \(String(describing: s), privacy: .public) after \(self.steps.count) step(s)")
         switch s {
         case .done(let summary):
             persist(status: "done")
@@ -353,6 +431,21 @@ final class AgentRunner {
             onFinished?("i couldn't finish that: \(m)", files, buddy)
         default:
             break
+        }
+    }
+
+    /// Saves the steps so far (so a run that's interrupted still shows what it did).
+    private func saveProgress() {
+        guard var rec = runRecord else { return }
+        rec.steps = (try? String(data: JSONSerialization.data(withJSONObject: steps.map { ["title": $0.title, "state": "\($0.state)"] }), encoding: .utf8)) ?? "[]"
+        runRecord = rec
+        Task { [db, rec] in _ = try? await db.writer.write { db in try rec.update(db) } }
+    }
+
+    /// Runs left "running" by a quit or crash: mark them interrupted.
+    static func closeStaleRuns(_ db: AppDatabase) async {
+        _ = try? await db.writer.write { db in
+            try db.execute(sql: "UPDATE agent_run SET status = 'interrupted', endedAt = ? WHERE status = 'running'", arguments: [Date()])
         }
     }
 
@@ -410,6 +503,50 @@ final class AgentRunner {
     private static func loadPrompt() -> String {
         Bundle.main.url(forResource: "agent", withExtension: "md").flatMap { try? String(contentsOf: $0, encoding: .utf8) }
             ?? "You are an agent. Use tools to finish the task, then summarize in one sentence."
+    }
+}
+
+/// Notices when a run goes in circles (looking again and again, or redoing an action that already ran),
+/// so it stops instead of spending all its steps.
+struct AgentProgress {
+    private(set) var calls: [String] = []
+
+    /// Tools that only look; they don't change anything.
+    nonisolated static func isLook(_ name: String) -> Bool { AgentRunner.readOnlyTools.contains(name) }
+
+    mutating func record(_ name: String, _ args: [String: Any]) {
+        let argText = args.keys.sorted().map { "\($0)=\(args[$0] ?? "")" }.joined(separator: ",")
+        calls.append("\(name)(\(argText))")
+    }
+
+    private static func name(_ sig: String) -> String { String(sig.prefix(while: { $0 != "(" })) }
+
+    private static func isNavigationKey(_ sig: String) -> Bool {
+        guard name(sig) == "ui_key" else { return false }
+        let keys = ["up", "down", "left", "right", "tab", "pagedown", "page_down", "pageup", "page_up"]
+        return keys.contains { sig == "ui_key(combo=\($0))" }
+    }
+
+    /// Why the run should stop, or nil while it's still making progress.
+    func stall() -> String? {
+        guard let last = calls.last else { return nil }
+        // The same look three times in a row with nothing done in between (different searches are fine).
+        if Self.isLook(Self.name(last)) {
+            return calls.reversed().prefix(while: { $0 == last }).count >= 3 ? "kept looking without doing anything" : nil
+        }
+        // The same action done 3 times, checking the screen in between (it isn't working, or it already did).
+        // Moving through a list (arrow keys, tab, page down) legitimately repeats.
+        if Self.isNavigationKey(last) { return nil }
+        var repeats = 0, lookedSince = true
+        for c in calls {
+            if c == last {
+                if lookedSince { repeats += 1 }
+                lookedSince = false
+            } else if Self.isLook(Self.name(c)) {
+                lookedSince = true
+            }
+        }
+        return repeats >= 3 ? "kept repeating the same step" : nil
     }
 }
 
