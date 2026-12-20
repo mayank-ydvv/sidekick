@@ -83,6 +83,26 @@ final class NowPlayingService {
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
     }
 
+    /// Takes you to what's playing: the app (Music, Spotify…), or for a browser the exact tab that's playing.
+    func openSource() {
+        guard let t = track, let id = t.bundleID else { return }
+        guard let browser = BrowserTools.known.first(where: { $0.bundleID == id }),
+              NSWorkspace.shared.runningApplications.contains(where: { $0.bundleIdentifier == id }) else {
+            openSourceApp(); return
+        }
+        Task {
+            let out = await BrowserURL.run(BrowserTools.listScript(browser), timeout: 3)
+            let tabs = BrowserTools.parseTabs(out ?? "", browser: browser.name)
+            if let tab = BrowserTools.mediaTab(tabs, title: t.title, artist: t.artist) {
+                Log.app.notice("opened the playing tab in \(browser.name, privacy: .public)")
+                _ = await BrowserURL.run(BrowserTools.switchScript(browser, window: tab.window, tab: tab.index), timeout: 3)
+            } else {
+                Log.app.notice("no playing tab found in \(browser.name, privacy: .public) (\(tabs.count) tabs); opened the browser")
+                openSourceApp()
+            }
+        }
+    }
+
     private func run(command: String) {
         guard let dylib = Self.helperDylib, let script = Self.helperScript else { return }
         let p = Process()

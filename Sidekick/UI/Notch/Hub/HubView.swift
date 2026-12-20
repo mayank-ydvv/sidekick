@@ -166,7 +166,8 @@ private struct MusicCard: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous).fill(.white))
             .contentShape(Rectangle())
-            .onTapGesture(count: 2) { np.openSourceApp() }
+            .onTapGesture { if NotchUIState.controlsArmed() { np.openSource() } }
+            .help(np.track == nil ? "" : "go to what's playing")
             HStack(spacing: 8) {
                 HStack(spacing: 0) {
                     pill("backward.fill") { np.send(.previous) }

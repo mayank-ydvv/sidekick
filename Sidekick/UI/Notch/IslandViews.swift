@@ -301,13 +301,12 @@ private struct MediaCard: View {
                     Spacer(minLength: 8)
                     if let id = t.bundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
                         Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 18, height: 18)
-                            .help("open \(url.deletingPathExtension().lastPathComponent)")
-                            .onTapGesture { np.openSourceApp() }
+                            .help("go to what's playing in \(url.deletingPathExtension().lastPathComponent)")
                     }
                     MusicBars(color: Color(nsColor: t.tint), playing: t.playing)
                 }
                 .contentShape(Rectangle())
-                .onTapGesture(count: 2) { np.openSourceApp() }
+                .onTapGesture { if NotchUIState.controlsArmed() { np.openSource() } }
                 if t.duration > 0 { Scrubber(track: t) { np.seek(to: $0) } }
                 HStack(spacing: 34) {
                     controlButton("backward.fill", size: 16) { np.send(.previous) }

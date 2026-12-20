@@ -108,6 +108,40 @@ enum BrowserTools {
         return 0
     }
 
+    /// Sites that play music or video, for finding the playing tab when its title doesn't say.
+    static let mediaSites = ["youtube.com", "youtu.be", "netflix.com", "primevideo.com", "hotstar.com", "jiocinema.com",
+                             "spotify.com", "soundcloud.com", "twitch.tv", "vimeo.com", "music.apple.com", "tv.apple.com",
+                             "disneyplus.com", "hulu.com", "max.com", "gaana.com", "jiosaavn.com", "wynk.in", "zee5.com",
+                             "sonyliv.com", "dailymotion.com", "crunchyroll.com", "mxplayer.in", "deezer.com", "tidal.com"]
+
+    static func isMediaSite(_ url: String) -> Bool {
+        guard let host = URL(string: url)?.host?.lowercased() else { return false }
+        return mediaSites.contains { host == $0 || host.hasSuffix("." + $0) }
+    }
+
+    /// The tab that's most likely playing: the tab whose title has what's playing in it (YouTube's
+    /// "(2) Song – YouTube", Spotify's "Song • Artist"), else a tab on a music/video site. The active tab wins ties.
+    static func mediaTab(_ tabs: [Tab], title: String, artist: String) -> Tab? {
+        let t = norm(title), a = norm(artist)
+        let titleWords = Set(t.split(separator: " "))
+        func score(_ tab: Tab) -> Int {
+            let name = norm(tab.title)
+            let words = Set(name.split(separator: " "))
+            if t.count >= 3, name.contains(t) { return !a.isEmpty && name.contains(a) ? 5 : 4 }
+            if titleWords.count >= 2 {
+                let shared = titleWords.intersection(words).count
+                if Double(shared) / Double(titleWords.count) >= 0.6 { return 3 }
+            }
+            return isMediaSite(tab.url) ? 1 : 0
+        }
+        let scored = tabs.map { ($0, score($0)) }.filter { $0.1 > 0 }
+        return scored.max { l, r in
+            if l.1 != r.1 { return l.1 < r.1 }
+            if l.0.active != r.0.active { return !l.0.active }
+            return l.0.window > r.0.window   // front window first
+        }?.0
+    }
+
     /// Clicks that send, buy, post, delete or sign up for something always need the user's ok.
     static func isOutwardFacing(_ label: String) -> Bool {
         let words = Set(norm(label).split(separator: " ").map(String.init))

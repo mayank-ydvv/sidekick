@@ -47,3 +47,44 @@ final class BrowserToolsTests: XCTestCase {
         XCTAssertTrue(AgentRunner.readOnlyTools.contains("browser_tabs"))
     }
 }
+
+/// Clicking the media card finds the browser tab that's playing.
+final class MediaTabTests: XCTestCase {
+    private func tab(_ w: Int, _ i: Int, _ title: String, _ url: String, active: Bool = false) -> BrowserTools.Tab {
+        BrowserTools.Tab(browser: "Safari", window: w, index: i, active: active, title: title, url: url)
+    }
+
+    func testFindsTheTabByWhatsPlaying() {
+        let tabs = [tab(1, 1, "Inbox (3) – Mail", "https://mail.example.com", active: true),
+                    tab(1, 2, "(2) Lofi beats to study to - YouTube", "https://www.youtube.com/watch?v=abc"),
+                    tab(1, 3, "Cooking pasta - YouTube", "https://www.youtube.com/watch?v=def")]
+        XCTAssertEqual(BrowserTools.mediaTab(tabs, title: "Lofi beats to study to", artist: "Some Channel")?.index, 2)
+        // Spotify's "Song • Artist" title.
+        let spotify = [tab(1, 1, "Docs", "https://docs.example.com"), tab(2, 1, "Night Drive • The Band", "https://open.spotify.com/")]
+        XCTAssertEqual(BrowserTools.mediaTab(spotify, title: "Night Drive", artist: "The Band")?.window, 2)
+    }
+
+    func testFallsBackToAMediaSite() {
+        // Netflix's tab is just "Netflix": pick it over unrelated tabs.
+        let tabs = [tab(1, 1, "Search results", "https://www.google.com/search?q=x", active: true),
+                    tab(1, 2, "Netflix", "https://www.netflix.com/watch/123")]
+        XCTAssertEqual(BrowserTools.mediaTab(tabs, title: "Episode 4", artist: "")?.index, 2)
+        XCTAssertNil(BrowserTools.mediaTab([tab(1, 1, "Notes", "https://notes.example.com")], title: "Episode 4", artist: ""))
+    }
+
+    func testTiesGoToTheActiveTabInTheFrontWindow() {
+        let tabs = [tab(2, 1, "YouTube", "https://www.youtube.com/", active: true),
+                    tab(1, 3, "YouTube", "https://www.youtube.com/"),
+                    tab(1, 4, "YouTube", "https://www.youtube.com/", active: true)]
+        let best = BrowserTools.mediaTab(tabs, title: "x", artist: "")
+        XCTAssertEqual(best?.window, 1)
+        XCTAssertEqual(best?.index, 4)
+    }
+
+    func testMediaSites() {
+        XCTAssertTrue(BrowserTools.isMediaSite("https://music.youtube.com/watch?v=1"))
+        XCTAssertTrue(BrowserTools.isMediaSite("https://www.hotstar.com/in"))
+        XCTAssertFalse(BrowserTools.isMediaSite("https://notyoutube.com/"))
+        XCTAssertFalse(BrowserTools.isMediaSite("not a url"))
+    }
+}
