@@ -104,9 +104,11 @@ enum AICommands {
     }
 
     /// Why a key can't be used for a command (nil = fine).
-    static func chordProblem(_ chord: KeyChord, for id: String, commands: [AICommand], home: KeyChord) -> String? {
+    static func chordProblem(_ chord: KeyChord, for id: String, commands: [AICommand], home: KeyChord,
+                             apps: Set<KeyChord> = []) -> String? {
         if let p = HotkeyValidator.chordProblem(chord) { return p }
         if chord == home { return "already opens the notch chat" }
+        if apps.contains(chord) { return "already opens an app in the notch" }
         if let other = commands.first(where: { $0.id != id && $0.chord == chord }) { return "already used for \(other.name)" }
         return nil
     }

@@ -40,7 +40,7 @@ private func flyBuddy(_ t: Double, mouse: CGPoint, to target: CGPoint, _ a: Doub
 
 extension GuideDemo {
     static func all() -> [GuideDemo] {
-        [ask, point, circleToAsk, whereIs, teach, dictation, voiceEdits, circleDictation, aiCommands, notchChat, tasks,
+        [ask, point, circleToAsk, whereIs, teach, dictation, voiceEdits, circleDictation, aiCommands, notchChat, appsInNotch, tasks,
          alwaysOn, meetingNotes, cursorDesigns]
     }
 
@@ -299,6 +299,29 @@ extension GuideDemo {
             let q = T.typed("what does the pro plan include?", T.lin(t, 2.4, 4.0))
             let a = T.typed("pro is $12 a month: unlimited projects and priority support.", T.lin(t, 4.6, 6.4))
             f.notch = t < 1.4 ? .idle : t < 2.0 ? .hover : t < 8.8 ? .chat(question: q.isEmpty ? "…" : q, answer: a) : .idle
+            return f
+        })
+
+    static let appsInNotch = GuideDemo(
+        id: "apps", title: "apps in the notch", icon: "macwindow",
+        blurb: "Drop any app's real window down from the notch, use it, and it goes back to exactly where it was.",
+        duration: 10.5,
+        steps: { k in [(0, "turn it on in settings → apps in the notch"), (1.0, "press \(k.app): the app you used last drops down"),
+                       (2.6, "it's the real window, so type and click as usual"),
+                       (7.4, "press \(k.app) again, or click somewhere else. the window goes back to its place")] },
+        tips: { k in ["pick favorites in settings: \(k.favorite) opens the first one.",
+                      "or say “open notes in the notch”, and “close the notch app” when you're done.",
+                      "if sidekick or your mac stops halfway, the window goes back the next time sidekick starts."] },
+        frame: { t, k in
+            var f = GuideFrame(window: .page)
+            f.keys = GuideKeys.caps(k.app)
+            f.held = (t > 0.9 && t < 1.3) || (t > 7.3 && t < 7.7)
+            let inside = pt(0.56, 0.42)
+            f.mouse = T.track(t, [(1.6, GuideSpot.rest), (2.5, inside), (7.8, inside), (8.8, GuideSpot.rest)])
+            f.click = clicked(t, at: 2.6)
+            f.notch = t > 1.1 && t < 7.5
+                ? .app(title: "Notes", lines: ["Shopping", "• milk", "• bread"],
+                       typing: "• " + T.typed("coffee, the good one", T.lin(t, 3.2, 5.4))) : .idle
             return f
         })
 

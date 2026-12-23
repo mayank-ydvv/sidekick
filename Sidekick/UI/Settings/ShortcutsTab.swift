@@ -187,7 +187,8 @@ struct ShortcutsTab: View {
             guard e.type == .keyDown else { return }
             if e.keyCode == 53 { return stopRecording() }   // esc cancels
             let chord = KeyChord(keyCode: Int(e.keyCode), modifiers: mods)
-            if let p = AICommands.chordProblem(chord, for: id, commands: env.settings.data.aiCommands, home: env.settings.data.homeChord) {
+            if let p = AICommands.chordProblem(chord, for: id, commands: env.settings.data.aiCommands,
+                                               home: env.settings.data.homeChord, apps: env.settings.data.apps.chords) {
                 commandError = p; return
             }
             setChord(chord, for: id)
@@ -200,6 +201,7 @@ struct ShortcutsTab: View {
             let chord = KeyChord(keyCode: Int(e.keyCode), modifiers: mods)
             if let p = HotkeyValidator.chordProblem(chord) { error = p; return }
             if let c = env.settings.data.aiCommands.first(where: { $0.chord == chord }) { error = "already used for \(c.name)"; return }
+            if env.settings.data.apps.chords.contains(chord) { error = "already opens an app in the notch"; return }
             env.settings.data.homeChord = chord
             return finish()
         }

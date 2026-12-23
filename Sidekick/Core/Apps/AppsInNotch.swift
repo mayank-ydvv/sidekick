@@ -1,0 +1,146 @@
+import AppKit
+import Carbon.HIToolbox
+import NotchApps
+
+/// Settings → apps in the notch.
+struct AppsInNotchSettings: Codable, Equatable {
+    /// Off until you turn it on: while off, no keys are taken and nothing runs.
+    var on = false
+    var chord = KeyChord(keyCode: kVK_Space, modifiers: [.option])
+    /// Bundle ids; the first nine have number keys.
+    var favorites: [String] = []
+    /// The shortcut opens the app you used last; off shows the list of windows.
+    var opensLastApp = true
+    var size: NotchAppsOptions.Size = .medium
+    var closing: NotchAppsOptions.Closing = .clickOutside
+
+    init() {}
+
+    /// Missing or unknown values keep their defaults, like the rest of the settings.
+    init(from decoder: Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        if let v = try? c.decodeIfPresent(Bool.self, forKey: .on) { on = v }
+        if let v = try? c.decodeIfPresent(KeyChord.self, forKey: .chord) { chord = v }
+        if let v = try? c.decodeIfPresent([String].self, forKey: .favorites) { favorites = v }
+        if let v = try? c.decodeIfPresent(Bool.self, forKey: .opensLastApp) { opensLastApp = v }
+        if let v = try? c.decodeIfPresent(NotchAppsOptions.Size.self, forKey: .size) { size = v }
+        if let v = try? c.decodeIfPresent(NotchAppsOptions.Closing.self, forKey: .closing) { closing = v }
+    }
+
+    // MARK: Keys
+
+    /// ⌃⌘1…9. Not ⌃⌥: holding that is push to talk, so a slow ⌃⌥1 would start listening.
+    static let favoriteModifiers: ModifierSet = [.control, .command]
+    static let numberKeys = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5,
+                             kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9]
+
+    enum Action: Equatable { case toggle, favorite(String) }
+
+    /// What a key does. The main shortcut wins if someone picks a number key for it.
+    func action(for pressed: KeyChord) -> Action? {
+        guard on else { return nil }
+        if pressed == chord { return .toggle }
+        guard pressed.modifiers == Self.favoriteModifiers, let i = Self.numberKeys.firstIndex(of: pressed.keyCode),
+              favorites.indices.contains(i) else { return nil }
+        return .favorite(favorites[i])
+    }
+
+    /// Every key this takes from other apps.
+    var chords: Set<KeyChord> {
+        guard on else { return [] }
+        let numbers = Self.numberKeys.prefix(favorites.count).map { KeyChord(keyCode: $0, modifiers: Self.favoriteModifiers) }
+        return Set(numbers + [chord])
+    }
+
+    /// Why a key can't be the main shortcut (nil = fine).
+    func chordProblem(_ c: KeyChord, home: KeyChord, commands: [AICommand]) -> String? {
+        if let p = HotkeyValidator.chordProblem(c) { return p }
+        if c == home { return "already opens the notch chat" }
+        if let other = commands.first(where: { $0.chord == c }) { return "already used for \(other.name)" }
+        if c.modifiers == Self.favoriteModifiers, Self.numberKeys.contains(c.keyCode) { return "⌃⌘ and a number opens a favorite" }
+        return nil
+    }
+
+    var options: NotchAppsOptions {
+        NotchAppsOptions(favorites: favorites, opensLastApp: opensLastApp, size: size, closing: closing,
+                         favoriteKeys: Self.favoriteModifiers.symbols)
+    }
+}
+
+/// Joins the NotchApps module to Sidekick: starts it when it's switched on, passes the keys and voice commands on,
+/// and tells the notch when to step aside.
+@MainActor
+final class AppsInNotch {
+    static let name = "apps in the notch"
+
+    private let settings: AppSettings
+    private var engine: NotchApps?
+    /// An app opened in the notch, or it closed again.
+    var onOpen: (() -> Void)?
+    var onClose: (() -> Void)?
+
+    init(settings: AppSettings) { self.settings = settings }
+
+    var isOpen: Bool { engine?.isOpen ?? false }
+    var windowsWaiting: Int { engine?.windowsWaiting ?? 0 }
+
+    /// Starts, updates or stops the module to match the settings. It also starts when a crash left a window away
+    /// from its place, whatever the switch says.
+    func sync() {
+        let s = settings.data.apps
+        if s.on {
+            if let engine { engine.apply(s.options) } else { start() }
+        } else if let engine {
+            engine.stop()
+            self.engine = nil
+        }
+    }
+
+    func launch() {
+        if settings.data.apps.on || NotchApps.hasWindowsToPutBack { start() }
+    }
+
+    private func start() {
+        guard engine == nil else { return }
+        let e = NotchApps(options: settings.data.apps.options)
+        e.onOpen = { [weak self] in self?.onOpen?() }
+        e.onClose = { [weak self] in self?.onClose?() }
+        engine = e
+        e.start()
+    }
+
+    /// Puts every window back. Called when Sidekick quits.
+    func stop() {
+        engine?.stop()
+        engine = nil
+    }
+
+    func handle(_ chord: KeyChord) -> Bool {
+        guard let action = settings.data.apps.action(for: chord) else { return false }
+        start()
+        switch action {
+        case .toggle: engine?.toggle()
+        case .favorite(let id): engine?.open(id)
+        }
+        return true
+    }
+
+    func toggle() { start(); engine?.toggle() }
+    func close() { engine?.close() }
+    func putWindowsBack() { start(); engine?.putWindowsBack() }
+
+    /// "open whatsapp in the notch". Returns what to say.
+    func open(_ bundleID: String, name: String) -> String {
+        guard settings.data.apps.on else { return "turn on apps in the notch in settings first" }
+        guard NotchApps.canMoveWindows else { return "i need accessibility permission to move windows" }
+        start()
+        engine?.show(bundleID)
+        return "opening \(name.lowercased()) in the notch"
+    }
+
+    /// Probes open a test app without touching the switch in settings.
+    func openForProbe(_ bundleID: String) { start(); engine?.open(bundleID) }
+
+    var stateForProbe: (state: String, windowID: UInt32?, panel: CGRect?)? { engine?.stateForProbe }
+}

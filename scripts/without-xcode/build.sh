@@ -31,6 +31,7 @@ mkdir -p "$WORK"/{launcher,xctest,runner}
 ln -sfn "$ROOT/Sidekick" "$WORK/app"
 ln -sfn "$ROOT/SidekickTests" "$WORK/tests"
 ln -sfn "$ROOT/Vendor" "$WORK/vendor"
+ln -sfn "$ROOT/NotchApps" "$WORK/notchapps"
 put() { cmp -s "$1" "$2" || cp "$1" "$2"; }   # untouched files don't cause a rebuild
 put "$HERE/Package.swift" "$WORK/Package.swift"
 put "$HERE/launcher.c" "$WORK/launcher/main.c"
@@ -38,8 +39,20 @@ put "$HERE/XCTest.swift" "$WORK/xctest/XCTest.swift"
 put "$HERE/RunTests.swift" "$WORK/runner/main.swift"
 
 compile() {   # compile <debug|release> <product>
-  local log="$WORK/build-$1.log"
-  swift build --package-path "$WORK" -c "$1" --product "$2" > "$log" 2>&1 && return 0
+  local log="$WORK/build-$1.log" out="$WORK/.build-$1"   # a folder each, so tests and a release can build at once
+  # SwiftPM only looks at the outer Package.swift to see if settings changed, not at NotchApps' own.
+  [[ "$ROOT/NotchApps/Package.swift" -nt "$out/$1.yaml" ]] && touch "$WORK/Package.swift"
+  if swift build --package-path "$WORK" --scratch-path "$out" -c "$1" --product "$2" > "$log" 2>&1; then
+    # Callback helpers from Swift 6 mode and Swift 5 mode share a name but not a layout, so a module that has some and
+    # is in the other mode crashes the app at run time (see NotchApps/Package.swift).
+    local m bad=""
+    for m in $(grep -E '"-swift-version","6"' "$out/$1.yaml" | sed -nE 's/.*"-module-name","([^"]+)".*/\1/p' | sort -u); do
+      nm "$out/$1/$m.build"/**/*.o(N) 2>/dev/null | grep -qE ' T _\$s.*T[zZ]_$' && bad+=" $m"
+    done
+    [[ -z "$bad" ]] && return 0
+    echo "** BUILD FAILED ** has to be compiled in Swift 5 mode like the app:$bad"
+    return 1
+  fi
   grep -E "\.swift:[0-9]+:[0-9]+: error|^error: |^ld: |Undefined symbols" "$log" | sort -u | cut -c1-300 | head -20
   echo "** BUILD FAILED ** (full log: $log)"
   return 1
@@ -88,6 +101,9 @@ assemble() {   # assemble <program> <path/to/Sidekick.app>
   fi
   cp -R "$HERE/Metadata.appintents" "$R/"
 
+  # The licence of the code apps in the notch is based on travels with the app.
+  cp NotchApps/LICENSE "$R/NotchApps-LICENSE.txt"
+
   # Now-playing helper (see project.yml).
   clang -dynamiclib -fobjc-arc -O2 -arch arm64 -mmacosx-version-min=14.2 -framework Foundation -framework AppKit \
     Helpers/NowPlaying/NowPlayingAdapter.m -o "$R/NowPlayingAdapter.dylib"
@@ -104,7 +120,7 @@ case "$1" in
   test)
     compile debug RunTests
     HOST="$WORK/TestHost/Sidekick.app"
-    assemble "$WORK/.build/debug/RunTests" "$HOST" > /dev/null
+    assemble "$WORK/.build-debug/debug/RunTests" "$HOST" > /dev/null
     ./scripts/sign-app.sh "$HOST" - 2>/dev/null
     export ASYNC_NOT_THROWING="$(grep -rhoE 'func test[A-Za-z0-9_]*\(\) async \{' SidekickTests | sed -E 's/func (test[A-Za-z0-9_]*).*/\1/' | tr '\n' ' ')"
     "$HOST/Contents/MacOS/Sidekick" > "$WORK/tests.log" 2>&1 && ok=1 || ok=0
@@ -114,7 +130,7 @@ case "$1" in
   app)
     CONFIG="${2:-Release}"
     compile "${CONFIG:l}" SidekickApp
-    assemble "$WORK/.build/${CONFIG:l}/SidekickApp" "$WORK/$CONFIG/Sidekick.app"
+    assemble "$WORK/.build-${CONFIG:l}/${CONFIG:l}/SidekickApp" "$WORK/$CONFIG/Sidekick.app"
     echo "** BUILD SUCCEEDED **"
     ;;
   *) echo "usage: $0 app [Release|Debug] | test"; exit 1 ;;

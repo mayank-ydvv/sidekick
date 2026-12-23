@@ -224,8 +224,8 @@ final class ChatStore {
         let shown = [trimmed, names].filter { !$0.isEmpty }.joined(separator: "\n")
         // "open apple music": done right away, no AI round trip.
         if attachments.isEmpty, let quick = QuickCommand.resolve(trimmed) {
-            quick.perform()
-            task = Task { await self.recordQuick(user: trimmed, reply: quick.reply) }
+            let said = quick.perform()
+            task = Task { await self.recordQuick(user: trimmed, reply: said) }
             return
         }
         streaming = StreamingMessage()

@@ -161,6 +161,10 @@ struct GuideTab: View {
             ("triple-tap \(k.alwaysOn)", "always listening on or off"),
             (k.home, "open the notch chat"),
         ]
+        if k.appsOn {
+            rows.append((k.app, "open an app in the notch, or put it back"))
+            rows.append((k.favorite + "…9", "your favorite apps in the notch"))
+        }
         rows += k.commands.map { ($0.keys, $0.name.lowercased() + " (select text first)") }
         rows.append(("esc", "stop whatever sidekick is doing"))
         return VStack(alignment: .leading, spacing: 8) {

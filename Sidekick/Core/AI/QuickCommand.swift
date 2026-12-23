@@ -5,12 +5,21 @@ import AppKit
 enum QuickCommand: Equatable {
     case open(URL, name: String)
     case quit(NSRunningApplication, name: String)
+    /// "open whatsapp in the notch"
+    case notch(bundleID: String, name: String)
+    /// "close the app in the notch"
+    case closeNotch
+
+    /// Apps in the notch, for the two commands above.
+    @MainActor static weak var apps: AppsInNotch?
 
     /// What to say/show after doing it.
     var reply: String {
         switch self {
         case .open(_, let name): "opening \(name.lowercased())"
         case .quit(_, let name): "quitting \(name.lowercased())"
+        case .notch(_, let name): "opening \(name.lowercased()) in the notch"
+        case .closeNotch: "putting it back"
         }
     }
 
@@ -50,6 +59,34 @@ enum QuickCommand: Equatable {
         let words = s.split(separator: " ")
         guard (1...4).contains(words.count), words.allSatisfy({ !["and", "then", "in", "on", "with", "from", "to", "that", "this", "it", "file", "folder", "tab", "website", "page", "link"].contains(String($0)) }) else { return nil }
         return (verb, s)
+    }
+
+    /// "open whatsapp in the notch", "put spotify up in the notch": the app's name. "close the app in the notch": an
+    /// empty name. Nil for anything else. The speech model often writes "notch" as another word that sounds like it.
+    static func parseNotch(_ text: String) -> (Verb, String)? {
+        var s = text.lowercased().components(separatedBy: CharacterSet.alphanumerics.union(.whitespaces).inverted).joined(separator: " ")
+        s = s.split(separator: " ").joined(separator: " ")
+        var changed = true
+        while changed {
+            changed = false
+            for p in politeStart where s.hasPrefix(p + " ") { s = String(s.dropFirst(p.count + 1)); changed = true }
+            for p in politeEnd where s.hasSuffix(" " + p) && !p.hasPrefix("app") { s = String(s.dropLast(p.count + 1)); changed = true }
+        }
+        let open = "open up|open|launch|start|show me|show|bring up|bring|pull up|put|pop|get|use"
+        let close = "close|hide|remove|dismiss|put back|put away|take"
+        let place = "(?:up |down |back )?(?:in|into|inside|under|on|to|at|from|out of|off) (?:the |my |your )?(?:notch|knotch|nautch|notche|natch)(?: bar| area)?"
+        func name(after verbs: String) -> String? {
+            guard let re = try? NSRegularExpression(pattern: "^(?:\(verbs)) (.+?) \(place)$"),
+                  let m = re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)), let r = Range(m.range(at: 1), in: s) else { return nil }
+            var n = String(s[r])
+            for a in ["the ", "my "] where n.hasPrefix(a) { n = String(n.dropFirst(a.count)) }
+            for e in [" app", " window"] where n.hasSuffix(e) { n = String(n.dropLast(e.count)) }
+            return n.split(separator: " ").count <= 4 && !n.contains(" and ") ? n : nil
+        }
+        if let n = name(after: close) { return (.quit, ["app", "window", "it", "that", "this"].contains(n) ? "" : n) }
+        if let n = name(after: open) { return (.open, n) }
+        if s.range(of: "^(?:\(close)) (?:the |my )?(?:notch|knotch) (?:app|window)$", options: .regularExpression) != nil { return (.quit, "") }
+        return nil
     }
 
     /// Other names people use for apps.
@@ -101,6 +138,13 @@ enum QuickCommand: Equatable {
     /// The command for this text, if it's one Sidekick can do right away on this Mac.
     @MainActor
     static func resolve(_ text: String) -> QuickCommand? {
+        if let (verb, spoken) = parseNotch(text) {
+            if verb == .quit { return apps?.isOpen == true ? .closeNotch : nil }
+            let installed = installedApps()
+            guard let name = match(spoken, among: Array(installed.keys)), let url = installed[name],
+                  let id = Bundle(url: url)?.bundleIdentifier else { return nil }
+            return .notch(bundleID: id, name: name)
+        }
         guard let (verb, spoken) = parse(text) else { return nil }
         switch verb {
         case .open:
@@ -116,8 +160,9 @@ enum QuickCommand: Equatable {
         }
     }
 
+    /// Does it, and returns what to say.
     @MainActor
-    func perform() {
+    func perform() -> String {
         switch self {
         case .open(let url, _):
             let config = NSWorkspace.OpenConfiguration()
@@ -125,6 +170,11 @@ enum QuickCommand: Equatable {
             NSWorkspace.shared.openApplication(at: url, configuration: config)
         case .quit(let app, _):
             app.terminate()   // the app still asks about unsaved work
+        case .notch(let id, let name):
+            if let said = Self.apps?.open(id, name: name) { return said }
+        case .closeNotch:
+            Self.apps?.close()
         }
+        return reply
     }
 }

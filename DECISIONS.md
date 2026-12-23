@@ -125,3 +125,12 @@ Simplest-robust choices made where the spec was ambiguous or the environment for
 - **`scripts/without-xcode/`** builds, tests and packages the app with only the Command Line Tools, through a small Swift package that links to the same sources. `project.yml` stays the main definition; a setting that matters has to be in both.
 - **The app is compiled as a library** with its `main` renamed, so the app and the tests can both link it. **Tests** run on a small stand-in for XCTest, because the Command Line Tools have none; a test that needs something it lacks doesn't compile, so nothing is skipped silently.
 - **Two things only Xcode can make.** The asset catalog: the icon is an `.icns` made from the same pictures instead. And the description of the Siri and Shortcuts actions: a copy from an Xcode build is kept, with a checksum of `SidekickIntents.swift`. If that file changes, building warns and making a DMG stops until the copy is refreshed with Xcode.
+
+## Apps in the notch
+
+- **Dropy's code, in its own package.** `NotchApps/` holds the parts of [Dropy](https://github.com/solnikhil/Dropy) (MIT) that move windows, behind one class (`NotchApps`). Its rules and tests came along. `NotchApps/README.md` lists the version and what was changed.
+- **Off until it's turned on, and then nothing half-way:** while off, no keys are taken and nothing runs. The one exception is a window a crash left under the notch: then it starts just to put that back.
+- **Favorites are ⌃⌘1–9, not Dropy's ⌃⌥1–9.** Holding ⌃⌥ is push to talk.
+- **One window opens without asking.** Dropy asks which window to use when the one it remembered is gone. With a single window there is nothing to choose.
+- **Swift 5 mode, like the app.** Swift 6 mode generates callback helpers with the same names but another layout. The linker keeps one of each, and the app crashed a second after starting while every test passed. The build now refuses that mix.
+- **`build.sh install` starts what it installed** and puts the previous copy back if it doesn't stay open.

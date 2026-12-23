@@ -14,6 +14,9 @@ settings:
 packages:
   GRDB:
     path: Vendor/GRDB
+  # Apps in the notch (based on Dropy, MIT).
+  NotchApps:
+    path: NotchApps
   WhisperKit:
     url: https://github.com/argmaxinc/WhisperKit.git
     from: 1.1.0
@@ -27,6 +30,7 @@ targets:
     dependencies:
       - package: WhisperKit
       - package: GRDB
+      - package: NotchApps
       # Neural voice engine (sherpa-onnx), embedded in Contents/Frameworks.
       - framework: Vendor/sherpa/lib/libsherpa-onnx-c-api.dylib
         embed: true
@@ -71,12 +75,16 @@ targets:
             "$PROJECT_DIR/Helpers/NowPlaying/NowPlayingAdapter.m" -o "$OUT/NowPlayingAdapter.dylib"
           codesign --force --sign - "$OUT/NowPlayingAdapter.dylib"
           cp "$PROJECT_DIR/Helpers/NowPlaying/nowplaying.pl" "$OUT/nowplaying.pl"
+          # The licence of the code apps in the notch is based on travels with the app.
+          cp "$PROJECT_DIR/NotchApps/LICENSE" "$OUT/NotchApps-LICENSE.txt"
         inputFiles:
           - $(PROJECT_DIR)/Helpers/NowPlaying/NowPlayingAdapter.m
           - $(PROJECT_DIR)/Helpers/NowPlaying/nowplaying.pl
+          - $(PROJECT_DIR)/NotchApps/LICENSE
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/NowPlayingAdapter.dylib
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/nowplaying.pl
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/NotchApps-LICENSE.txt
     entitlements:
       path: Sidekick/Sidekick.entitlements
       properties:
@@ -108,6 +116,9 @@ targets:
       - path: SidekickTests
     dependencies:
       - target: Sidekick
+      # Only to see its modules; the code itself is in the app the tests run in.
+      - package: NotchApps
+        link: false
     settings:
       base:
         BUNDLE_LOADER: "$(TEST_HOST)"

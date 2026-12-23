@@ -347,11 +347,34 @@ final class NotchController {
         }
     }
 
+    /// Another app's window is under the notch. Sidekick's own notch stays out of its way: hovering doesn't open it.
+    /// Only what it's doing right now (listening, an alert) still shows.
+    private(set) var appInNotch = false
+    private var appClosed: DispatchWorkItem?
+
+    func stepAside(_ on: Bool) {
+        appClosed?.cancel(); appClosed = nil
+        if on {
+            dwell?.cancel(); dwell = nil
+            close()
+            appInNotch = true
+            applyPresence()
+        } else {
+            // The app's outline is still folding into the notch.
+            let w = DispatchWorkItem { [weak self] in
+                self?.appInNotch = false
+                self?.applyPresence()
+            }
+            appClosed = w
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: w)
+        }
+    }
+
     /// Hidden during a full-screen video, unless Sidekick is busy (listening, thinking, speaking…), an alert like the volume
     /// level is showing, or the panel is open (hovering the notch or ⌃⌘A still opens it there).
     func applyPresence() {
         // During a full-screen video only what you'd otherwise miss shows: volume, brightness, timers… (not music or the idle notch).
-        let show = !fullscreen || ui.isOpen || ui.activity != .none || ui.island?.alert != nil
+        let show = !(fullscreen || appInNotch) || ui.isOpen || ui.activity != .none || ui.island?.alert != nil
         if show, !panel.isVisible { panel.orderFrontRegardless() }
         guard show == panelHidden else { return }
         panelHidden = !show
@@ -446,7 +469,7 @@ final class NotchController {
         let p = NSEvent.mouseLocation
         if !ui.isOpen {
             // Also during a full-screen video: the resting notch is hidden there, but hovering it still opens the panel.
-            if hoverEnabled(), geometry.isHotspot(p, screenTop: screen.frame.maxY) {
+            if hoverEnabled(), !appInNotch, geometry.isHotspot(p, screenTop: screen.frame.maxY) {
                 if dwell == nil {
                     let w = DispatchWorkItem { [weak self] in
                         guard let self else { return }

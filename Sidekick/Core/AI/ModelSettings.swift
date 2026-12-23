@@ -72,6 +72,8 @@ struct SettingsData: Codable, Equatable {
     var islandSystem = true       // charging, battery, Focus, mic/camera, calls, screen recording
     var islandShelf = true        // drop files on the notch
     var islandKeys = true         // volume/brightness keys show in the notch instead of the system pop-up
+    /// Other apps' windows, opened under the notch.
+    var apps = AppsInNotchSettings()
     // Privacy
     var readBrowserURL = true
     var onboardingDone = false
@@ -132,6 +134,7 @@ extension SettingsData {
         if let v = try? c.decodeIfPresent(type(of: islandSystem), forKey: .islandSystem) { islandSystem = v }
         if let v = try? c.decodeIfPresent(type(of: islandShelf), forKey: .islandShelf) { islandShelf = v }
         if let v = try? c.decodeIfPresent(type(of: islandKeys), forKey: .islandKeys) { islandKeys = v }
+        if let v = try? c.decodeIfPresent(type(of: apps), forKey: .apps) { apps = v }
     }
 }
 

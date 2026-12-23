@@ -1,3 +1,4 @@
+import NotchApps
 import AppKit
 import ServiceManagement
 import SwiftUI
@@ -37,6 +38,8 @@ final class AppEnvironment {
     let updater = AppUpdater()
     /// Perch-style hub panel content (weather, clipboard, snippets, notes, camera).
     let hub = HubServices()
+    /// Other apps' windows under the notch.
+    let apps: AppsInNotch
     private var islandWatchers: SystemWatchers?
     private var meetingWatcher: MeetingWatcher?
     let suggester: ProactiveSuggester
@@ -72,12 +75,13 @@ final class AppEnvironment {
         agent = AgentRunner(gemini: gemini, settings: settings, usage: usage, memory: memory, db: db)
         buddies = BuddyStore(db: db)
         suggester = ProactiveSuggester(settings: settings)
+        apps = AppsInNotch(settings: settings)
         scheduler = RoutineScheduler(store: buddies)
         hotkeys = EventTapManager(pushToTalk: settings.data.pushToTalk, dictate: settings.data.dictateKeys,
                                   alwaysOn: settings.data.alwaysOnKey)
         hotkeys.homeChord = settings.data.homeChord
         commands = AICommandRunner(gemini: gemini, settings: settings, usage: usage)
-        hotkeys.commandChords = Self.chords(settings.data.aiCommands)
+        hotkeys.commandChords = Self.chords(settings.data.aiCommands).union(settings.data.apps.chords)
         coordinator = TalkCoordinator(state: state, settings: settings, usage: usage, audio: audio,
                                       stt: stt, capturer: capturer, gemini: gemini)
         dictation = DictationController(state: state, settings: settings, audio: audio, stt: stt,
@@ -148,8 +152,9 @@ final class AppEnvironment {
         hotkeys.onHome = { [weak self] in self?.notch.toggle() }
         commandCard = CommandCardController(runner: commands)
         hotkeys.onChord = { [weak self] chord in
-            guard let self, let c = AICommands.command(for: chord, in: self.settings.data.aiCommands) else { return }
-            self.commands.run(c)
+            guard let self else { return }
+            if self.apps.handle(chord) { return }
+            if let c = AICommands.command(for: chord, in: self.settings.data.aiCommands) { self.commands.run(c) }
         }
         commands.onShowCard = { [weak self] in self?.commandCard.show() }
         commands.onHideCard = { [weak self] in self?.commandCard.hide() }
@@ -277,6 +282,7 @@ final class AppEnvironment {
             self.coordinator.announce("the microphone changed — hold \(self.settings.data.pushToTalk.symbols) again to talk.")
         }
         startNotch()
+        apps.launch()   // also puts back a window a crash left under the notch
         scheduler.start()
         mcp.connectAll()
         quiet.start()
@@ -533,7 +539,13 @@ final class AppEnvironment {
             guard let t = self?.island.nowPlaying.track, let app = t.bundleID else { return nil }
             return (app, t.playing)
         }
-        notch.onOpen = { [weak self] in self?.suggester.markOpened() }
+        notch.onOpen = { [weak self] in
+            self?.suggester.markOpened()
+            self?.apps.close()   // one thing at the notch at a time
+        }
+        apps.onOpen = { [weak self] in self?.notch.stepAside(true) }
+        apps.onClose = { [weak self] in self?.notch.stepAside(false) }
+        QuickCommand.apps = apps
         notch.ui.island = island
         notch.ui.hubServices = hub
         notch.settings = settings
@@ -762,6 +774,8 @@ final class AppEnvironment {
             for k in ProviderKind.allCases { removeProviderKey(k) }
             hub.snippets.removeAll()
             hub.notes.removeAll()
+            settings.data.apps.favorites = []
+            NotchApps.forgetHistory()
             hub.clipboard.clear()
             island.shelf.clear()   // the list only; the files themselves stay where they are
             UserDefaults.standard.removeObject(forKey: "hub.weather")   // cached weather includes your city
@@ -782,7 +796,8 @@ final class AppEnvironment {
         hotkeys.updateBinding(.dictate, d.dictateKeys)
         hotkeys.updateBinding(.control, d.alwaysOnKey)
         hotkeys.homeChord = d.homeChord
-        hotkeys.commandChords = Self.chords(d.aiCommands)
+        hotkeys.commandChords = Self.chords(d.aiCommands).union(d.apps.chords)
+        apps.sync()
         coordinator.overlay.inkModifiers = d.pushToTalk
         UserDefaults.standard.set(d.pushToTalk.symbols, forKey: "talkSymbols")
     }

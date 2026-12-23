@@ -11,6 +11,20 @@ enum UISnapshot {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         WindowManager.offscreen = true
 
+        if LaunchFlags.string("snapshotOnly") == "apps" {
+            // Apps in the notch switched on with sample favorites; your own settings are put back right after.
+            let mine = env.settings.data.apps
+            env.settings.data.apps.on = true
+            env.settings.data.apps.favorites = ["com.apple.Notes", "com.apple.Music"]
+            env.showSettings(tab: "apps")
+            await settle(1.2)
+            save(window("sidekick settings")?.contentView?.superview, "settings-apps", dir)
+            env.settings.data.apps = mine
+            await settle(0.5)
+            print("SNAPSHOT done → \(dir.path)"); fflush(stdout)
+            exit(0)
+        }
+
         let notch = NotchController { c in AnyView(ChatView(ctx: env.chatContext(c))) }
         notch.ui.island = env.island
         notch.ui.hubServices = env.hub

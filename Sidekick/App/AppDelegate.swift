@@ -282,7 +282,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         #endif
+        quitCleanlyOnSignal()
         env.launch()
+        if let id = LaunchFlags.string("appsProbe") { Task { await AppsProbe.run(env: env, bundleID: id) } }
         // Hidden (visual checks): with `-pointDemo YES`, posting the distributed notification
         // "com.mayankyadav.sidekick.pointDemo" makes the buddy point at the Apple menu.
         if LaunchFlags.bool("pointDemo") {
@@ -308,7 +310,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private var termination: DispatchSourceSignal?
+
+    /// `kill` and `pkill` (updates from the terminal, `build.sh install`) quit like the menu does, so a window under
+    /// the notch still goes home.
+    private func quitCleanlyOnSignal() {
+        signal(SIGTERM, SIG_IGN)
+        let s = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        s.setEventHandler { NSApp.terminate(nil) }
+        s.resume()
+        termination = s
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
+        env.apps.stop()   // first: other apps' windows go home whatever happens next
         if env.agent.isActive { env.agent.cancel() }
         env.coordinator.cancelAll()
         env.hotkeys.stop()

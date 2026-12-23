@@ -16,6 +16,8 @@ struct GuideFrame {
         case card(title: String, text: String)
         case hover
         case recording(String)
+        /// Another app's window under the notch.
+        case app(title: String, lines: [String], typing: String)
     }
 
     var window: Window = .page
@@ -55,12 +57,19 @@ struct GuideKeys {
     var alwaysOn: String
     var home: String
     var commands: [(name: String, keys: String)]
+    /// Apps in the notch: the shortcut, the first favorite's keys, and whether it's switched on.
+    var app: String
+    var favorite: String
+    var appsOn: Bool
 
     init(_ d: SettingsData) {
         talk = d.pushToTalk.symbols
         dictate = d.dictateKeys.symbols
         alwaysOn = d.alwaysOnKey.symbols
         home = d.homeChord.symbols
+        app = d.apps.chord.symbols
+        favorite = AppsInNotchSettings.favoriteModifiers.symbols + "1"
+        appsOn = d.apps.on
         commands = d.aiCommands.filter(\.enabled).compactMap { c in c.chord.map { (c.name, $0.symbols) } }
     }
 
@@ -408,6 +417,25 @@ struct GuideNotchView: View {
             }
             .padding(10)
             .frame(width: width * 0.5, alignment: .leading)
+        case .app(let title, let lines, let typing):
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 4) {
+                    ForEach([Color.red, .yellow, .green], id: \.self) { Circle().fill($0.opacity(0.85)).frame(width: 6, height: 6) }
+                    Spacer()
+                    Text(title).font(.system(size: 9, weight: .bold)).foregroundStyle(.black.opacity(0.7))
+                    Spacer()
+                    Color.clear.frame(width: 26, height: 1)
+                }
+                ForEach(lines, id: \.self) { l in
+                    Text(l).font(.system(size: 9.5)).foregroundStyle(.black.opacity(0.75))
+                }
+                Text(typing + (Int(t * 2) % 2 == 0 ? "|" : " ")).font(.system(size: 9.5)).foregroundStyle(.black)
+                Spacer(minLength: 0)
+            }
+            .padding(8)
+            .frame(width: width * 0.5, height: height * 0.42)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(white: 0.96)))
+            .padding(EdgeInsets(top: 20, leading: 7, bottom: 7, trailing: 7))
         }
     }
 

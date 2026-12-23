@@ -41,8 +41,13 @@ if [[ "$1" == "install" ]]; then
       || { grep -E "error" /tmp/sidekick-build.log | head -20; echo "** BUILD FAILED ** (not installed; full log: /tmp/sidekick-build.log)"; exit 1; }
     echo "** BUILD SUCCEEDED **"
   fi
+  # Quitting puts back any window it has under the notch, so give it a moment.
   pkill -x Sidekick || true
-  rm -rf /Applications/Sidekick.app
+  for _ in {1..50}; do pgrep -x Sidekick >/dev/null || break; sleep 0.1; done
+  # Keep the one that works until the new one has shown it stays open.
+  PREV="$HOME/Library/Caches/Sidekick-build/previous/Sidekick.app"
+  rm -rf "$PREV"; mkdir -p "${PREV:h}"
+  [[ -d /Applications/Sidekick.app ]] && mv /Applications/Sidekick.app "$PREV"
   ditto "$APP" /Applications/Sidekick.app
   # Re-sign with a stable identity so permission grants survive rebuilds (see scripts/setup-signing.sh).
   if security find-identity -p codesigning | grep -q '"Sidekick Dev"'; then
@@ -53,6 +58,21 @@ if [[ "$1" == "install" ]]; then
     echo "note: ad-hoc signed — run scripts/setup-signing.sh once so permissions survive rebuilds"
   fi
   echo "installed: /Applications/Sidekick.app"
+  # Start it and make sure it stays up: some mistakes only show when the real app starts.
+  open -g -a /Applications/Sidekick.app
+  for _ in {1..8}; do
+    sleep 1
+    pgrep -x Sidekick >/dev/null && continue
+    echo "** SIDEKICK DIDN'T STAY OPEN ** (see ~/Library/Logs/DiagnosticReports)"
+    if [[ -d "$PREV" ]]; then
+      rm -rf /Applications/Sidekick.app
+      ditto "$PREV" /Applications/Sidekick.app
+      open -g -a /Applications/Sidekick.app
+      echo "put the previous Sidekick back"
+    fi
+    exit 1
+  done
+  echo "running"
 else
   if [[ $XCODE == 0 ]]; then
     ./scripts/without-xcode/build.sh app "$CONFIG"

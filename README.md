@@ -124,6 +124,11 @@ Every key can be changed in settings → voice & shortcuts.
 - **Automatically looks at your screen** when your message is about it ("solve the first question on my screen").
 - Live activity in the notch while it listens, thinks, speaks or works; messages appear in full just below the notch.
 
+### 🪟 Apps in the notch
+- Drop **any app's real window** down from the notch with **⌥Space** (or "open Notes in the notch"), use it, and it
+  goes back to exactly where it was. Favorites get ⌃⌘1–9. Off until you turn it on in Settings → apps in the notch.
+- Every move is written down first, so a window goes home even if Sidekick or the Mac stops halfway.
+
 ### ⌨️ Dictation
 - Hold **fn⌃** to dictate into any app (double-tap for hands-free). Cleans up filler words, learns from your
   corrections and keeps a personal dictionary.
@@ -182,6 +187,7 @@ Every key can be changed in settings → voice & shortcuts.
 | Dictate | hold **fn⌃** (double-tap for hands-free) |
 | Open / close notch chat | **⌃⌘A** |
 | Always-on listening | triple-tap **⌃** |
+| App in the notch (when turned on) | **⌥Space**, favorites **⌃⌘1–9** |
 | Stop / cancel | **Esc** |
 
 All shortcuts can be changed in Settings → voice & shortcuts.
@@ -255,7 +261,8 @@ Sidekick/
   Core/       AI client & prompts, agents & tools, audio, STT, TTS, screen, memory, chat, dictation, MCP, …
   UI/         notch, chat, overlay cursor & annotations, settings, onboarding
   Resources/  prompts, skills, per-app tips
-SidekickTests/  190+ unit tests
+NotchApps/      apps in the notch: moves other apps' windows in and puts them back (from Dropy)
+SidekickTests/  550+ unit tests
 ```
 
 ---
@@ -296,6 +303,8 @@ SidekickTests/  190+ unit tests
 ---
 
 ## Credits
+
+Apps in the notch is built on [Dropy](https://github.com/solnikhil/Dropy) by its authors (MIT, see [`NotchApps/`](NotchApps/README.md)).
 
 WhisperKit (MIT) · GRDB (MIT) · sherpa-onnx (Apache-2.0) · Kokoro-82M (Apache-2.0) ·
 Piper "priyamvada" voice (CC BY-NC-SA 4.0). The voices are downloaded separately and are not part of this repository.
