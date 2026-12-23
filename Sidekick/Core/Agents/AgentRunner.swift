@@ -182,6 +182,8 @@ final class AgentRunner {
             try r.insert(db)
             return r
         }
+        // Cancelled while the record was being made: nothing else would mark it as over.
+        if Task.isCancelled { persist(status: "cancelled"); return }
 
         progress = AgentProgress()
         waitedForUser = 0
@@ -241,6 +243,8 @@ final class AgentRunner {
                 data = try await withTimeout(Self.stepTimeout) { [gemini] in
                     try await gemini.generateRaw(model: stepModel, body: bodyData, timeout: Self.stepTimeout)
                 }
+            } catch where Task.isCancelled {
+                return
             } catch GeminiError.http(400, let msg) where thinking != "off" && msg.lowercased().contains("thinking level") {
                 thinking = GeminiClient.nextThinking(after: thinking) ?? "off"
                 await gemini.learnThinking(model: model, level: thinking)
@@ -248,7 +252,7 @@ final class AgentRunner {
             } catch GeminiError.rateLimited(_, let wait?) where model == settings.data.cheapModel && wait <= 65 {
                 // Lowest model is briefly rate-limited: wait it out instead of failing the task.
                 let i = addStep("free-tier limit — waiting \(wait)s")
-                try? await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000)
+                try? await Task.sleep(nanoseconds: UInt64(max(1, wait)) * 1_000_000_000)
                 if Task.isCancelled { return }
                 setStep(i, .done)
                 continue
@@ -256,8 +260,7 @@ final class AgentRunner {
                 // Smart model not on this plan / fast model rate-limited: step down a model and keep going.
                 let next = model == settings.data.smartModel ? settings.data.fastModel : settings.data.cheapModel
                 ModelHealth.block(model, for: e)
-                _ = addStep("\(model) unavailable (\(e.localizedDescription.prefix(40))) — using \(next)")
-                setStep(steps.count - 1, .done)
+                setStep(addStep("\(model) unavailable (\(e.localizedDescription.prefix(40))) — using \(next)"), .done)
                 model = next
                 thinking = await gemini.effectiveThinking(model: model, requested: model == settings.data.cheapModel ? "minimal" : "low")
                 continue
@@ -265,6 +268,7 @@ final class AgentRunner {
                 if Task.isCancelled { return }
                 return finish(.failed(error.localizedDescription))
             }
+            if Task.isCancelled { return }   // cancelled while the model was answering
             let parsed = Self.parse(data)
             Log.ai.notice("agent round \(round + 1): model \(Int((ProcessInfo.processInfo.systemUptime - t0) * 1000))ms, \(parsed.calls.count) tool call(s)")
             if let u = parsed.usage { usage.record(model: model, usage: u) }
@@ -286,6 +290,7 @@ final class AgentRunner {
                     images.append(["inlineData": ["mimeType": "image/jpeg", "data": img.base64EncodedString()]])
                 }
             }
+            if Task.isCancelled { return }
             // Only the newest screenshot is kept in context (older ones are dropped to save tokens).
             if !images.isEmpty { Self.dropOldImages(&contents) }
             contents.append(["role": "user", "parts": responses + images.suffix(1)])
@@ -318,6 +323,7 @@ final class AgentRunner {
             status = .asking(q)
             let w0 = ProcessInfo.processInfo.systemUptime
             let a: String? = await withCheckedContinuation { answer = $0 }
+            if Task.isCancelled { return .error("cancelled") }   // the next task may already be running
             waitedForUser += ProcessInfo.processInfo.systemUptime - w0
             status = .running
             setStep(i, a == nil ? .declined : .done)
@@ -338,6 +344,7 @@ final class AgentRunner {
             status = .needsApproval("allow sidekick to use your mac for this task?")
             let w0 = ProcessInfo.processInfo.systemUptime
             let ok: Bool = await withCheckedContinuation { decision = $0 }
+            if Task.isCancelled { return .error("cancelled") }
             waitedForUser += ProcessInfo.processInfo.systemUptime - w0
             status = .running
             guard ok else { setStep(i, .declined); return .error("the user didn't allow computer use; explain what they can do instead") }
@@ -347,6 +354,7 @@ final class AgentRunner {
             status = .needsApproval(summary)
             let w0 = ProcessInfo.processInfo.systemUptime
             let ok: Bool = await withCheckedContinuation { decision = $0 }
+            if Task.isCancelled { return .error("cancelled") }
             waitedForUser += ProcessInfo.processInfo.systemUptime - w0
             status = .running
             guard ok else { setStep(i, .declined); return .error("the user declined this action") }
@@ -356,6 +364,7 @@ final class AgentRunner {
             let t0 = ProcessInfo.processInfo.systemUptime
             let r = try await withTimeout(Self.toolTimeout) { try await tool.run(args, ctx) }
             Log.ai.notice("agent tool \(call.name, privacy: .public) \(Int((ProcessInfo.processInfo.systemUptime - t0) * 1000))ms\(r.isError ? " (error)" : "")")
+            if Task.isCancelled { return r }
             setStep(i, r.isError ? .failed : .done)
             files += r.files.filter { !files.contains($0) }
             return r
@@ -403,22 +412,32 @@ final class AgentRunner {
         guard tool == "run_shell", let cmd = command?.lowercased() else { return false }
         let words = cmd.split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "-" }).map(String.init)
         let risky: Set<String> = ["rm", "rmdir", "sudo", "mkfs", "dd", "shutdown", "reboot", "halt", "kill", "killall", "pkill",
-                                  "chmod", "chown", "launchctl", "csrutil", "spctl", "defaults", "security", "srm", "truncate", "mv"]
+                                  "chmod", "chown", "launchctl", "csrutil", "spctl", "defaults", "security", "srm", "truncate", "mv",
+                                  "osascript", "crontab", "tee", "unlink", "eval", "diskutil", "tmutil", "nvram", "pmset", "dscl",
+                                  "scutil", "networksetup", "systemsetup", "passwd", "xattr", "-delete", "-exec", "-execdir", "publish"]
         if words.contains(where: risky.contains) { return true }
-        return cmd.contains("diskutil erase") || cmd.contains(">") || cmd.contains("| sh") || cmd.contains("| bash") || cmd.contains("trash")
+        if words.contains("git"), !Set(words).isDisjoint(with: ["push", "reset", "clean", "rebase", "restore", "checkout", "filter-branch"]) { return true }
+        // Anything handed to a shell or another language to run ("curl … | zsh", "python3 -c …").
+        let interpreter = #"(sh|bash|zsh|dash|ksh|fish|python[0-9.]*|perl|ruby|node|php)"#
+        if cmd.range(of: #"\|\s*(/\S*/)?(env\s+)?"# + interpreter + #"\b"#, options: .regularExpression) != nil { return true }
+        if cmd.range(of: #"\b"# + interpreter + #"\s+(-\S+\s+)*-\w*[ce]\b"#, options: .regularExpression) != nil { return true }
+        return cmd.contains(">") || cmd.contains("trash")
     }
 
+    /// A cancelled run may still be finishing its last call: it must not touch the steps of the next one.
     private func addStep(_ t: String) -> Int {
+        if Task.isCancelled { return -1 }
         withAnimation(Motion.snappy) { steps.append(Step(title: t, state: .running)) }
         return steps.count - 1
     }
 
     private func setStep(_ i: Int, _ s: Step.State) {
-        guard steps.indices.contains(i) else { return }
+        guard !Task.isCancelled, steps.indices.contains(i) else { return }
         withAnimation(Motion.bouncy) { steps[i].state = s }
     }
 
     private func finish(_ s: Status) {
+        if Task.isCancelled { return }
         status = s
         work = nil
         Log.ai.notice("agent finished: \(String(describing: s), privacy: .public) after \(self.steps.count) step(s)")
@@ -439,7 +458,10 @@ final class AgentRunner {
         guard var rec = runRecord else { return }
         rec.steps = (try? String(data: JSONSerialization.data(withJSONObject: steps.map { ["title": $0.title, "state": "\($0.state)"] }), encoding: .utf8)) ?? "[]"
         runRecord = rec
-        Task { [db, rec] in _ = try? await db.writer.write { db in try rec.update(db) } }
+        // Only the steps: this may be written after the run has ended, and must not call it "running" again.
+        Task { [db, rec] in
+            _ = try? await db.writer.write { db in try db.execute(sql: "UPDATE agent_run SET steps = ? WHERE id = ?", arguments: [rec.steps, rec.id]) }
+        }
     }
 
     /// Runs left "running" by a quit or crash: mark them interrupted.
@@ -550,17 +572,55 @@ struct AgentProgress {
     }
 }
 
-/// Runs an async operation with a deadline.
+/// Runs an async operation with a deadline. Comes back at the deadline (or when cancelled) even if the operation
+/// takes no notice of being cancelled; it's then left to finish by itself.
 func withTimeout<T: Sendable>(_ seconds: TimeInterval, _ op: @escaping @Sendable () async throws -> T) async throws -> T {
-    try await withThrowingTaskGroup(of: T.self) { group in
-        group.addTask { try await op() }
-        group.addTask {
-            try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-            throw TimeoutError()
+    let race = DeadlineRace<T>()
+    return try await withTaskCancellationHandler {
+        try await withCheckedThrowingContinuation { race.start($0, seconds: seconds, op) }
+    } onCancel: {
+        race.finish(.failure(CancellationError()))
+    }
+}
+
+/// The first of "done", "too late" and "cancelled" wins; the rest is stopped.
+private final class DeadlineRace<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<T, Error>?
+    private var early: Result<T, Error>?
+    private var over = false
+    private var tasks: [Task<Void, Never>] = []
+
+    func start(_ c: CheckedContinuation<T, Error>, seconds: TimeInterval, _ op: @escaping @Sendable () async throws -> T) {
+        lock.lock()
+        if let early { lock.unlock(); c.resume(with: early); return }   // cancelled before it began
+        continuation = c
+        lock.unlock()
+        let work = Task { [self] in
+            do { finish(.success(try await op())) } catch { finish(.failure(error)) }
         }
-        let r = try await group.next()!
-        group.cancelAll()
-        return r
+        let timer = Task { [self] in
+            try? await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000))
+            finish(.failure(TimeoutError()))
+        }
+        lock.lock()
+        let finished = over
+        if !finished { tasks = [work, timer] }
+        lock.unlock()
+        if finished { work.cancel(); timer.cancel() }
+    }
+
+    func finish(_ r: Result<T, Error>) {
+        lock.lock()
+        guard !over else { lock.unlock(); return }
+        over = true
+        let c = continuation, running = tasks
+        continuation = nil
+        tasks = []
+        if c == nil { early = r }
+        lock.unlock()
+        running.forEach { $0.cancel() }
+        c?.resume(with: r)
     }
 }
 

@@ -183,8 +183,8 @@ final class ProviderRegistry: @unchecked Sendable {
     }
 
     func failed(_ kind: ProviderKind, error: Error, now: Date = Date()) {
-        guard let wait = Self.cooldown(for: error, streak: (streak[kind] ?? 0) + 1) else { return }
         lock.lock(); defer { lock.unlock() }
+        guard let wait = Self.cooldown(for: error, streak: (streak[kind] ?? 0) + 1) else { return }
         streak[kind, default: 0] += 1
         cooldown[kind] = now.addingTimeInterval(wait)
     }

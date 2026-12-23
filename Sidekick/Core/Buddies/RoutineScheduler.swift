@@ -75,13 +75,20 @@ final class RoutineScheduler {
                 rec.nextRunAt = Date().addingTimeInterval(15 * 60)   // offline: retry soon, not a failure
             } else {
                 let (ok, deferred) = await execute?(r, b) ?? (false, false)
+                // It may have been edited, switched off or deleted while it ran: keep that.
+                guard let current = store.routines.first(where: { $0.id == id }) else {
+                    running.remove(id)
+                    reschedule()
+                    return
+                }
+                rec = current
                 if ok { rec.failCount = 0 }
                 else if !deferred {
                     rec.failCount += 1
                     if rec.failCount >= Self.maxFailures { rec.enabled = false }
                 }
                 // Deferred (offline / quiet): retry in 15 min instead of waiting for the next slot.
-                rec.nextRunAt = (!ok && deferred) ? Date().addingTimeInterval(15 * 60) : Schedule.parse(r.schedule)?.next(after: Date())
+                rec.nextRunAt = (!ok && deferred) ? Date().addingTimeInterval(15 * 60) : Schedule.parse(rec.schedule)?.next(after: Date())
             }
             await store.saveRoutine(rec)
             running.remove(id)

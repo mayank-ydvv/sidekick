@@ -15,6 +15,8 @@ actor WhisperKitSTT: STTProvider {
 
     var isReady: Bool { kit != nil }
     private(set) var isLoading = false
+    /// The model asked for last (it can be changed in settings while another is still loading).
+    private var wanted: WhisperModel?
 
     /// A complete, previously downloaded model folder (all three Core ML parts present), if any.
     nonisolated static func localModel(_ model: WhisperModel, base: URL = modelsDirectory) -> URL? {
@@ -26,8 +28,18 @@ actor WhisperKitSTT: STTProvider {
 
     /// Downloads (if needed), loads and warms the model. Progress is reported on the main actor.
     func load(_ model: WhisperModel, progress: @escaping @Sendable (LoadState) -> Void) async {
-        if loadedModel == model, kit != nil { progress(.ready); return }
+        wanted = model
         guard !isLoading else { return }
+        var last = model
+        await loadOne(last, progress: progress)
+        while let next = wanted, next != last {   // changed meanwhile
+            last = next
+            await loadOne(last, progress: progress)
+        }
+    }
+
+    private func loadOne(_ model: WhisperModel, progress: @escaping @Sendable (LoadState) -> Void) async {
+        if loadedModel == model, kit != nil { progress(.ready); return }
         isLoading = true
         defer { isLoading = false }
         kit = nil

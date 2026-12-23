@@ -40,6 +40,9 @@ actor MCPClient {
     private var pending: [Int: CheckedContinuation<[String: Any], Error>] = [:]
     private var sessionId: String?
     private let env: [String: String]
+    /// Turned off or removed on purpose: don't start it again.
+    private var closed = false
+    private var reader: Task<Void, Never>?
     private(set) var tools: [MCPTool] = []
 
     static let protocolVersion = "2025-06-18"
@@ -52,6 +55,7 @@ actor MCPClient {
     // MARK: Lifecycle
 
     func connect() async throws {
+        closed = false
         if config.kind == .stdio { try launch() }
         _ = try await request("initialize", params: [
             "protocolVersion": Self.protocolVersion,
@@ -64,13 +68,26 @@ actor MCPClient {
     }
 
     func disconnect() {
+        closed = true
         process?.terminate()
+        lost()
+    }
+
+    /// The server is gone (it crashed, or was stopped): whoever is waiting for an answer hears about it now.
+    private func lost() {
         process = nil
-        for (_, c) in pending { c.resume(throwing: MCPError.notConnected) }
+        stdin = nil
+        reader?.cancel()
+        reader = nil
+        buffer = Data()
+        let waiting = pending.values
         pending = [:]
+        waiting.forEach { $0.resume(throwing: MCPError.notConnected) }
     }
 
     func call(tool: String, arguments: [String: Any]) async throws -> (text: String, isError: Bool) {
+        // A server that quit since the last call is started again.
+        if config.kind == .stdio, stdin == nil, !closed { try await connect() }
         let r = try await request("tools/call", params: ["name": tool, "arguments": arguments], timeout: 120)
         return Self.parseCallResult(r)
     }
@@ -88,14 +105,31 @@ actor MCPClient {
         p.standardInput = inPipe
         p.standardOutput = outPipe
         p.standardError = FileHandle.nullDevice
-        outPipe.fileHandleForReading.readabilityHandler = { [weak self] h in
+        // One reader takes the pieces in the order they came (a long answer arrives in several).
+        let (pieces, feed) = AsyncStream.makeStream(of: Data.self)
+        outPipe.fileHandleForReading.readabilityHandler = { h in
             let d = h.availableData
-            guard !d.isEmpty else { return }
-            Task { await self?.received(d) }
+            // At the end this would be called again and again, as fast as it can, until it's removed.
+            if d.isEmpty { h.readabilityHandler = nil; feed.finish() } else { feed.yield(d) }
         }
-        try p.run()
+        // Writing to a server that has quit must give an error, not end Sidekick (that's what the signal would do).
+        _ = fcntl(inPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        do { try p.run() } catch {
+            outPipe.fileHandleForReading.readabilityHandler = nil
+            throw error
+        }
         process = p
         stdin = inPipe.fileHandleForWriting
+        buffer = Data()
+        reader = Task { [weak self] in
+            for await d in pieces { await self?.received(d) }
+            await self?.ended(p)
+        }
+    }
+
+    private func ended(_ p: Process) {
+        guard process === p else { return }   // already replaced by a newer one
+        lost()
     }
 
     private func received(_ d: Data) {
@@ -108,6 +142,15 @@ actor MCPClient {
     }
 
     private func handle(_ msg: [String: Any]) {
+        // Something the server asks us (it numbers those itself, so the number may look like one of ours).
+        if msg["method"] != nil {
+            guard let id = msg["id"] else { return }
+            var reply: [String: Any] = ["jsonrpc": "2.0", "id": id]
+            if msg["method"] as? String == "ping" { reply["result"] = [String: Any]() }
+            else { reply["error"] = ["code": -32601, "message": "not supported"] as [String: Any] }
+            if let d = try? JSONSerialization.data(withJSONObject: reply) { try? stdin?.write(contentsOf: d + Data([0x0A])) }
+            return
+        }
         guard let id = (msg["id"] as? Int) ?? (msg["id"] as? NSNumber)?.intValue, let c = pending.removeValue(forKey: id) else { return }
         if let err = msg["error"] as? [String: Any] {
             c.resume(throwing: MCPError.server(err["message"] as? String ?? "error"))
@@ -127,7 +170,10 @@ actor MCPClient {
         let data = try JSONSerialization.data(withJSONObject: msg) + Data([0x0A])
         return try await withCheckedThrowingContinuation { c in
             pending[id] = c
-            stdin.write(data)
+            do { try stdin.write(contentsOf: data) } catch {
+                pending.removeValue(forKey: id)?.resume(throwing: MCPError.notConnected)
+                return
+            }
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
                 await self?.expire(id)
@@ -142,7 +188,7 @@ actor MCPClient {
     private func notify(_ method: String) async throws {
         let msg: [String: Any] = ["jsonrpc": "2.0", "method": method]
         if config.kind == .http { _ = try? await post(msg, expectId: nil); return }
-        stdin?.write(try JSONSerialization.data(withJSONObject: msg) + Data([0x0A]))
+        try stdin?.write(contentsOf: JSONSerialization.data(withJSONObject: msg) + Data([0x0A]))
     }
 
     private func post(_ msg: [String: Any], expectId: Int?) async throws -> [String: Any] {
@@ -210,7 +256,8 @@ actor MCPClient {
         if let d = v as? [String: Any] {
             var out: [String: Any] = [:]
             for (k, val) in d where !["$schema", "additionalProperties", "$ref", "$defs", "definitions", "default", "examples", "const", "oneOf", "allOf", "anyOf", "patternProperties"].contains(k) {
-                out[k] = sanitize(val)
+                // The names under "properties" are the tool's own (one may well be called "default").
+                if k == "properties", let props = val as? [String: Any] { out[k] = props.mapValues(sanitize) } else { out[k] = sanitize(val) }
             }
             return out
         }
@@ -220,7 +267,7 @@ actor MCPClient {
 
     /// "mcp_github_create_issue" style names Gemini accepts (letters, digits, _ ; max 64).
     static func toolName(server: String, tool: String) -> String {
-        let raw = "mcp_\(server)_\(tool)".lowercased().map { $0.isLetter || $0.isNumber ? $0 : "_" }
+        let raw = "mcp_\(server)_\(tool)".lowercased().map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "_" }
         return String(String(raw).prefix(64))
     }
 }

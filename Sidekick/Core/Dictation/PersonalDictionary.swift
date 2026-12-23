@@ -53,14 +53,14 @@ final class PersonalDictionary {
 
     func remove(_ e: DictionaryEntry) {
         entries.removeAll { $0.id == e.id }
-        if let db { Task.detached { try? await db.deleteDictionary(wrong: e.wrong) } }
+        if let db { write { try? await db.deleteDictionary(wrong: e.wrong) } }
         save()
     }
 
     func removeAll() {
         let old = entries
         entries = []
-        if let db { Task.detached { for e in old { try? await db.deleteDictionary(wrong: e.wrong) } } }
+        if let db { write { for e in old { try? await db.deleteDictionary(wrong: e.wrong) } } }
         save()
     }
 
@@ -97,10 +97,18 @@ final class PersonalDictionary {
         return out
     }
 
+    private var writing: Task<Void, Never>?
+
+    /// One write after the other: an older save that finished late could bring back a word you just removed.
+    private func write(_ work: @escaping @Sendable () async -> Void) {
+        let before = writing
+        writing = Task.detached { await before?.value; await work() }
+    }
+
     private func save() {
         if let db {
             let rows = entries.map { DictionaryRecord(id: nil, wrong: $0.wrong, right: $0.right, hits: $0.hits, updatedAt: $0.updatedAt) }
-            Task.detached { for r in rows { try? await db.upsertDictionary(r) } }
+            write { for r in rows { try? await db.upsertDictionary(r) } }
             return
         }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

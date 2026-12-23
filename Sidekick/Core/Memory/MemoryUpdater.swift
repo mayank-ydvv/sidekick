@@ -28,10 +28,7 @@ final class MemoryUpdater {
         pending.append(turn)
         if pending.count > 30 { pending.removeFirst(pending.count - 30) }
         let urgent = Self.isUrgent(turn.user)
-        work?.cancel()
-        let w = DispatchWorkItem { [weak self] in Task { await self?.run() } }
-        work = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + (urgent ? Self.urgentDebounce : Self.debounce), execute: w)
+        schedule(after: urgent ? Self.urgentDebounce : Self.debounce)
     }
 
     nonisolated static func isUrgent(_ text: String) -> Bool {
@@ -39,10 +36,23 @@ final class MemoryUpdater {
         return urgentPhrases.contains(where: t.contains)
     }
 
+    private func schedule(after seconds: TimeInterval) {
+        work?.cancel()
+        let w = DispatchWorkItem { [weak self] in Task { await self?.run() } }
+        work = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: w)
+    }
+
     private func run() async {
+        var failed = false
         guard !running, !pending.isEmpty else { return }
         running = true
-        defer { running = false }
+        memory.reload()
+        defer {
+            running = false
+            // Something was said meanwhile, and its own turn came while this one was busy.
+            if !failed, !pending.isEmpty { schedule(after: Self.urgentDebounce) }
+        }
         let turns = pending
         pending = []
         let transcript = turns.map { "User: \($0.user)\nSidekick: \($0.assistant)" }.joined(separator: "\n\n")
@@ -71,7 +81,8 @@ final class MemoryUpdater {
             }
         } catch {
             // Try again with the next conversation.
-            pending = turns + pending
+            failed = true
+            pending = Array((turns + pending).suffix(30))
             Log.app.error("memory update failed: \(error.localizedDescription, privacy: .public)")
         }
     }

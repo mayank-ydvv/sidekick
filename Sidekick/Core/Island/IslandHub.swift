@@ -81,14 +81,27 @@ final class IslandHub {
 
     func start(settings: AppSettings) {
         self.settings = settings
-        if settings.data.islandMedia { nowPlaying.start() }
+        followMediaSetting()
         timers.onFinished = { [weak self] t in
             self?.show(.init(kind: .timerDone(label: t.label), duration: 8))
             NSSound(named: "Glass")?.play()
         }
     }
 
-    func stop() { nowPlaying.stop() }
+    func stop() { mediaOn = false; nowPlaying.stop() }
+
+    private var mediaOn = false
+
+    /// Now playing runs only while its switch is on, whichever of the places it can be changed in.
+    private func followMediaSetting() {
+        guard let settings else { return }
+        let on = withObservationTracking { settings.data.islandMedia } onChange: { [weak self] in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.followMediaSetting() } }
+        }
+        guard on != mediaOn else { return }
+        mediaOn = on
+        on ? nowPlaying.start() : nowPlaying.stop()
+    }
 
     // MARK: Inputs from watchers
 

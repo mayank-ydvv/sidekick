@@ -7,6 +7,7 @@ struct AppsTab: View {
     let env: AppEnvironment
     @State private var waiting = 0
     @State private var trusted = NotchApps.canMoveWindows
+    @State private var installed: [(id: String, name: String)] = []
 
     var body: some View {
         @Bindable var s = env.settings
@@ -82,6 +83,8 @@ struct AppsTab: View {
         }
         .formStyle(.grouped)
         .onAppear(perform: refresh)
+        // Reads every app's bundle, so once and off the main thread.
+        .task { if installed.isEmpty { installed = await Task.detached { Self.choices() }.value } }
         .onChange(of: s.data.apps) { _, _ in env.applyHotkeys(); refresh() }
     }
 
@@ -104,7 +107,7 @@ struct AppsTab: View {
                 }
             }
             Menu("add an app") {
-                ForEach(Self.choices(excluding: list), id: \.id) { app in
+                ForEach(installed.filter { !list.contains($0.id) }, id: \.id) { app in
                     Button(app.name.lowercased()) { env.settings.data.apps.favorites.append(app.id) }
                 }
             }
@@ -122,9 +125,9 @@ struct AppsTab: View {
     }
 
     /// Installed apps by name, without Sidekick itself.
-    static func choices(excluding taken: [String]) -> [(id: String, name: String)] {
+    nonisolated static func choices() -> [(id: String, name: String)] {
         QuickCommand.installedApps().compactMap { name, url in
-            guard let id = Bundle(url: url)?.bundleIdentifier, id != Bundle.main.bundleIdentifier, !taken.contains(id) else { return nil }
+            guard let id = Bundle(url: url)?.bundleIdentifier, id != Bundle.main.bundleIdentifier else { return nil }
             return (id, name)
         }
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -255,6 +258,8 @@ struct ChordField: View {
             if let error { Text(error).font(.caption).foregroundStyle(Theme.warning) }
         }
         .onDisappear(perform: stop)
+        // Closing the window doesn't remove this view, and recording keeps every Sidekick key switched off.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in stop() }
     }
 
     private func start() {

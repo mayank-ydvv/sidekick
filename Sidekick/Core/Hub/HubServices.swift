@@ -1,5 +1,5 @@
 import AppKit
-import AVFoundation
+@preconcurrency import AVFoundation
 import CoreLocation
 import Observation
 
@@ -76,7 +76,7 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
             let (data, _) = try await URLSession.shared.data(from: url)
             guard let j = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let cur = j["current"] as? [String: Any], let daily = j["daily"] as? [String: Any] else { return }
-            let city = (try? await CLGeocoder().reverseGeocodeLocation(loc).first?.locality) ?? now?.city ?? ""
+            let city = (try? await CLGeocoder().reverseGeocodeLocation(loc).first?.locality) ?? now?.city
             now = Now(temp: cur["temperature_2m"] as? Double ?? 0,
                       high: (daily["temperature_2m_max"] as? [Double])?.first ?? 0,
                       low: (daily["temperature_2m_min"] as? [Double])?.first ?? 0,
@@ -243,7 +243,11 @@ final class QuickNotes {
             .appendingPathComponent("Sidekick", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         url = dir.appendingPathComponent("quick-notes.json")
-        if let d = try? Data(contentsOf: url), let n = try? JSONDecoder().decode([Note].self, from: d) { notes = n }
+        if let d = try? Data(contentsOf: url) {
+            if let n = try? JSONDecoder().decode([Note].self, from: d) { notes = n }
+            // Unreadable: keep a copy, because the next note would be saved over it.
+            else if !d.isEmpty { try? d.write(to: dir.appendingPathComponent("quick-notes-unreadable.json"), options: .atomic) }
+        }
     }
 
     func sorted(search: String, newestFirst: Bool = true) -> [Note] {
@@ -281,20 +285,26 @@ final class CameraMirror: NSObject, AVCapturePhotoCaptureDelegate {
     let session = AVCaptureSession()
     private let photo = AVCapturePhotoOutput()
     private var configured = false
+    /// The card is open. Asking for permission and starting take a while, and it may be closed again before they're
+    /// done: the camera must never be left on then.
+    private var wanted = false
+    private let queue = DispatchQueue(label: "sidekick.camera", qos: .userInitiated)
     var onSaved: ((URL) -> Void)?
 
     func start() {
+        wanted = true
         Task {
-            guard await AVCaptureDevice.requestAccess(for: .video) else { return }
+            guard await AVCaptureDevice.requestAccess(for: .video), wanted else { return }
             if !configured { configure() }
             let s = session
-            DispatchQueue.global(qos: .userInitiated).async { if !s.isRunning { s.startRunning() } }
+            queue.async { if !s.isRunning { s.startRunning() } }   // one after the other, so a stop always wins
         }
     }
 
     func stop() {
+        wanted = false
         let s = session
-        DispatchQueue.global(qos: .utility).async { if s.isRunning { s.stopRunning() } }
+        queue.async { if s.isRunning { s.stopRunning() } }
     }
 
     private func configure() {

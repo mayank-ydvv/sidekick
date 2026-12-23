@@ -84,7 +84,8 @@ final class ComputerUse: @unchecked Sendable {
                 let before = AXTree.string(t, kAXValueAttribute)
                 if AXUIElementSetAttributeValue(t, kAXSelectedTextAttribute as CFString, text as CFString) == .success,
                    AXTree.string(t, kAXValueAttribute) != before { done = true }
-                else if AXUIElementSetAttributeValue(t, kAXValueAttribute as CFString, text as CFString) == .success,
+                // Setting the value replaces everything in the field, so only when there's nothing in it to lose.
+                else if (before ?? "").isEmpty, AXUIElementSetAttributeValue(t, kAXValueAttribute as CFString, text as CFString) == .success,
                         AXTree.string(t, kAXValueAttribute) == text { done = true }
             }
             if !done { await synthType(text) }

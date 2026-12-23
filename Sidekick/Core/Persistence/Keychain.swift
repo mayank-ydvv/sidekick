@@ -91,6 +91,13 @@ final class SecretFile: @unchecked Sendable {
             values = v
         } else {
             values = [:]
+            // There but unreadable: keep it, because the next saved key would replace it.
+            if let size = try? fm.attributesOfItem(atPath: url.path)[.size] as? Int, size > 0 {
+                let aside = directory.appendingPathComponent("secrets-unreadable.json")
+                if !fm.fileExists(atPath: aside.path) { try? fm.copyItem(at: url, to: aside) }
+                try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: aside.path)
+                Log.app.error("the saved keys couldn't be read")
+            }
         }
     }
 

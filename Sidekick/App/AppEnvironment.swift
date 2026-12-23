@@ -49,6 +49,8 @@ final class AppEnvironment {
     let commands: AICommandRunner
     private(set) var commandCard: CommandCardController!
     private let chatTTS = SystemTTS()
+    /// The chat's microphone button is recording.
+    private var chatHasMic = false
     private(set) var coordinator: TalkCoordinator!
     private(set) var dictation: DictationController!
     private(set) var meetingNotes: MeetingNotes!
@@ -66,6 +68,7 @@ final class AppEnvironment {
         } catch {
             Log.app.error("database open failed, using memory: \(error.localizedDescription, privacy: .public)")
             db = try! AppDatabase.inMemory()
+            databaseFailed = true
         }
         usage.db = db
         dictionary = PersonalDictionary(db: db)
@@ -261,7 +264,15 @@ final class AppEnvironment {
         }
     }
 
+    /// The saved chats couldn't be opened; everything still works, but only until Sidekick quits.
+    private var databaseFailed = false
+
     func launch() {
+        if databaseFailed {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                self?.island.show(.init(kind: .hint(text: "can't open your saved chats, so new ones won't be kept"), duration: 10))
+            }
+        }
         Task { [db] in await AgentRunner.closeStaleRuns(db) }
         installHotkeysIfNeeded()
         loadWhisper(settings.data.whisperModel)
@@ -276,8 +287,14 @@ final class AppEnvironment {
         coordinator.overlay.start()
         applyHotkeys()
         audio.useMacMic = { [settings] in MainActor.assumeIsolated { settings.data.useMacMic } }
+        alwaysOn.useMacMic = { [settings] in MainActor.assumeIsolated { settings.data.useMacMic } }
+        alwaysOn.onProblem = { [weak self] in
+            self?.island.show(.init(kind: .hint(text: "can't hear the microphone, so always-on is off"), duration: 5))
+        }
+        dictation.onProblem = { [weak self] text in self?.island.show(.init(kind: .hint(text: text), duration: 4)) }
         audio.onDeviceChange = { [weak self] ok in
             guard let self, !ok else { return }
+            if self.dictation.isBusy { self.dictation.microphoneLost(); return }   // types what was heard so far
             self.coordinator.cancelAll()
             self.coordinator.announce("the microphone changed — hold \(self.settings.data.pushToTalk.symbols) again to talk.")
         }
@@ -320,7 +337,7 @@ final class AppEnvironment {
     func loadWhisper(_ model: WhisperModel) {
         let state = state
         Task.detached(priority: .utility) { [stt, weak self] in
-            await stt.load(model) { s in
+            await stt.load(model) { [weak self] s in
                 Task { @MainActor in
                     state.whisper = s
                     if case .failed = s { self?.retryWhisper(model) }
@@ -521,6 +538,7 @@ final class AppEnvironment {
             }
             runner.start(task: r.prompt, buddy: buddy, headless: true)
         }
+        runner.onFinished = nil   // it holds on to the runner
         buddies.remember(buddy, "routine: " + result.0)
         if let cid = await buddies.conversationId(for: buddy) {
             chat.appendResult(conversationId: cid, user: "⏰ " + r.prompt, text: result.0, model: settings.data.smartModel)
@@ -620,7 +638,7 @@ final class AppEnvironment {
         case "tab":
             // tab:notes etc. (visual checks)
             if let t = HubTab(rawValue: parts.last ?? "") { notch.select(t) }
-        case "camera": notch.ui.hubCamera.toggle()
+        case "mirror": notch.ui.hubCamera.toggle()
         case "chat": notch.ui.pinned = true; notch.toggle()
         case "capture":
             Task {
@@ -731,7 +749,10 @@ final class AppEnvironment {
         ChatContext(
             store: chat, ui: controller.ui, controller: controller, settings: settings, memory: memory,
             buddies: buddies, wiki: wiki, suggester: suggester,
-            runTask: { [weak self] task in self?.agent.start(task: task) },
+            runTask: { [weak self] task in
+                guard let self, !self.agent.start(task: task) else { return }
+                self.island.show(.init(kind: .hint(text: "still busy with another task. try again when it's done"), duration: 5))
+            },
             readAloud: { [weak self] text in
                 guard let self else { return }
                 self.chatTTS.stop()
@@ -744,10 +765,12 @@ final class AppEnvironment {
             openSettings: { [weak self] in self?.showSettings() },
             micStart: { [weak self] in
                 guard let self, !self.audio.isRunning else { return }
-                try? self.audio.start()
+                do { try self.audio.start(); self.chatHasMic = true }
+                catch { self.island.show(.init(kind: .hint(text: "can't use the microphone right now"), duration: 4)) }
             },
             micStop: { [weak self] in
-                guard let self else { return nil }
+                guard let self, self.chatHasMic else { return nil }   // never end a recording that isn't the chat's
+                self.chatHasMic = false
                 let samples = VAD.trimSilence(self.audio.stop())
                 guard samples.count > 4000 else { return nil }
                 let lang = self.settings.data.language.isEmpty ? nil : self.settings.data.language
@@ -782,8 +805,8 @@ final class AppEnvironment {
             chat.newChat()
             for s in mcp.servers { mcp.remove(s) }
             try? FileManager.default.removeItem(at: wiki.directory)
-            try? FileManager.default.removeItem(at: skills.directory)
-            try? FileManager.default.removeItem(at: BuddyStore.root)
+            // These hold files you made or asked for: to the Trash, so nothing is lost by accident.
+            for folder in [skills.directory, BuddyStore.root] { try? FileManager.default.trashItem(at: folder, resultingItemURL: nil) }
             UserDefaults.standard.removeObject(forKey: "buddies.defaults")
             UserDefaults.standard.removeObject(forKey: "skills.installed")
         }
@@ -833,7 +856,7 @@ final class AppEnvironment {
         let path = Bundle.main.bundlePath
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/bin/sh")
-        task.arguments = ["-c", "sleep 0.5; open \"\(path)\""]
+        task.arguments = ["-c", "sleep 0.5; open \"$0\"", path]
         try? task.run()
         NSApp.terminate(nil)
     }

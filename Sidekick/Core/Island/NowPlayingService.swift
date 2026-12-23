@@ -130,15 +130,19 @@ final class NowPlayingService {
         p.standardInput = Pipe()   // the helper exits when this closes (i.e. when Sidekick quits)
         out.fileHandleForReading.readabilityHandler = { [weak self] h in
             let data = h.availableData
+            // At the end this would be called again and again, as fast as it can, until it's removed.
+            guard !data.isEmpty else { h.readabilityHandler = nil; return }
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.received(data) } }
         }
         p.terminationHandler = { [weak self] _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.helperExited() } }
         }
+        buffer = Data()   // half a line from the one before
         do {
             try p.run()
             process = p
         } catch {
+            out.fileHandleForReading.readabilityHandler = nil
             Log.app.error("now playing helper failed: \(error.localizedDescription, privacy: .public)")
         }
     }

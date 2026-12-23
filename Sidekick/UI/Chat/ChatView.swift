@@ -381,7 +381,7 @@ private struct MessageList: View {
             ZStack(alignment: .bottom) {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
-                        if ctx.store.messages.isEmpty && ctx.store.streaming == nil {
+                        if ctx.store.messages.isEmpty && ctx.store.visibleStreaming == nil {
                             EmptyState(ctx: ctx)
                         }
                         ForEach(ctx.store.messages) { m in
@@ -389,10 +389,10 @@ private struct MessageList: View {
                                 .id(m.id)
                                 .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
                         }
-                        if let s = ctx.store.streaming {
+                        if let s = ctx.store.visibleStreaming {
                             StreamingRow(streaming: s).id("streaming")
                         }
-                        if let n = ctx.store.modelNote, ctx.store.streaming == nil {
+                        if let n = ctx.store.modelNote, ctx.store.visibleStreaming == nil {
                             Text(n).font(.ui(.caption)).foregroundStyle(.secondary).padding(.leading, 6)
                         }
                         if let e = ctx.store.errorText {
@@ -417,7 +417,7 @@ private struct MessageList: View {
                 .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.03),
                                              .init(color: .black, location: 0.97), .init(color: .clear, location: 1)],
                                      startPoint: .top, endPoint: .bottom))
-                .onChange(of: ctx.store.streaming?.text.count) { _, _ in
+                .onChange(of: ctx.store.visibleStreaming?.text.count) { _, _ in
                     if atBottom { proxy.scrollTo("bottom", anchor: .bottom) }   // auto-follow only at the bottom
                 }
                 .onChange(of: ctx.store.messages.count) { _, _ in
@@ -587,7 +587,9 @@ private struct MessageRow: View {
             if message.role == "user" {
                 Button { editText = message.text; editing = true } label: { Image(systemName: "pencil") }.accessibilityLabel("edit")
             } else {
-                Button { ctx.store.regenerate() } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel("regenerate")
+                if message.id == ctx.store.messages.last?.id {   // only the newest reply can be done over
+                    Button { ctx.store.regenerate() } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel("regenerate")
+                }
                 Button { ctx.readAloud(Markdown.plainText(message.text)) } label: { Image(systemName: "speaker.wave.2") }.accessibilityLabel("read aloud")
                 Button {
                     ctx.wiki.save(topic: ctx.store.selected?.title ?? "notes", content: message.text)
@@ -648,34 +650,27 @@ struct InputBar: View {
         .padding(.horizontal, compact ? 12 : 28).padding(.bottom, compact ? 10 : 12).padding(.top, 4)
         .frame(maxWidth: .infinity)
         .onDrop(of: [.fileURL, .image], isTargeted: nil) { providers in
-            for p in providers {
-                _ = p.loadObject(ofClass: URL.self) { url, _ in
-                    guard let url, let a = ChatAttachment.load(url) else { return }
-                    DispatchQueue.main.async { attachments.append(a); typing = true }
-                }
-            }
+            providers.forEach(add)
             return true
         }
-        .onPasteCommand(of: [.png, .tiff, .fileURL]) { providers in
-            for p in providers {
-                if p.canLoadObject(ofClass: URL.self) {
-                    _ = p.loadObject(ofClass: URL.self) { url, _ in
-                        guard let url, let a = ChatAttachment.load(url) else { return }
-                        DispatchQueue.main.async { attachments.append(a) }
-                    }
-                } else {
-                    p.loadDataRepresentation(forTypeIdentifier: UTType.png.identifier) { data, _ in
-                        guard let data else { return }
-                        DispatchQueue.main.async { attachments.append(ChatAttachment(name: "pasted image.png", mimeType: "image/png", data: data)) }
-                    }
-                }
-            }
-        }
+        .onPasteCommand(of: [.fileURL, .png, .tiff]) { $0.forEach(add) }
         .onChange(of: ctx.store.errorText) { _, e in if e != nil { shakeIt() } }
         .onChange(of: ctx.ui.wantsTyping) { _, want in
             if want, !compact { typing = true; DispatchQueue.main.async { focused = true } }
         }
         .onAppear { if ctx.ui.wantsTyping, !compact { typing = true } }
+    }
+
+    /// A dropped or pasted file, or else a picture that isn't a file.
+    private func add(_ p: NSItemProvider) {
+        let done: @Sendable (ChatAttachment?) -> Void = { a in
+            DispatchQueue.main.async { if let a { attachments.append(a); typing = true } else { shakeIt() } }
+        }
+        if p.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+            _ = p.loadObject(ofClass: URL.self) { url, _ in done(url.flatMap(ChatAttachment.load)) }
+        } else {
+            p.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in done(data.flatMap(ChatAttachment.image)) }
+        }
     }
 
     /// One composer: the text on top, tools underneath, mic and send on the right.

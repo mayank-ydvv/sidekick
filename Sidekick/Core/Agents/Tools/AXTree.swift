@@ -88,7 +88,7 @@ enum AXTree {
         var posV: CFTypeRef?, sizeV: CFTypeRef?
         guard AXUIElementCopyAttributeValue(el, kAXPositionAttribute as CFString, &posV) == .success,
               AXUIElementCopyAttributeValue(el, kAXSizeAttribute as CFString, &sizeV) == .success,
-              let posV, let sizeV else { return nil }
+              let posV, let sizeV, CFGetTypeID(posV) == AXValueGetTypeID(), CFGetTypeID(sizeV) == AXValueGetTypeID() else { return nil }
         var p = CGPoint.zero, s = CGSize.zero
         AXValueGetValue(posV as! AXValue, .cgPoint, &p)
         AXValueGetValue(sizeV as! AXValue, .cgSize, &s)

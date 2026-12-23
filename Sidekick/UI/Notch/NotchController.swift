@@ -150,6 +150,7 @@ final class NotchController {
     private var dwell: DispatchWorkItem?
     private var leave: DispatchWorkItem?
     private var shrinkWork: DispatchWorkItem?
+    private var foldWork: DispatchWorkItem?
     private var keyMonitor: Any?
     private(set) var popoutWindow: NSWindow?
     private let makeContent: (NotchController) -> AnyView
@@ -543,6 +544,7 @@ final class NotchController {
     func open(_ size: NotchUIState.Size, focus: Bool = false) {
         guard !ui.poppedOut else { popoutWindow?.makeKeyAndOrderFront(nil); return }
         shrinkWork?.cancel()
+        foldWork?.cancel(); foldWork = nil   // opened again while it was closing
         onOpen?()
         defer { applyPresence() }
         let target = size == .compact && ui.size == .expanded ? .expanded : size
@@ -587,13 +589,17 @@ final class NotchController {
         leave?.cancel(); leave = nil
         // Content fades out first, then the shape folds back into the notch.
         withAnimation(Motion.notchContentOut) { ui.contentVisible = false }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
-            guard let self, !self.ui.contentVisible else { return }
+        foldWork?.cancel()
+        let fold = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.foldWork = nil
             withAnimation(Motion.notchClose) { self.ui.size = .closed }
             self.scheduleShrink(to: self.closedFrameSize, after: 0.65)
             self.lastClosedFrame = self.closedFrameSize
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in self?.applyPresence() }
         }
+        foldWork = fold
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: fold)
         ui.inputFocused = false
         ui.wantsTyping = false
         panel.resignKey()

@@ -5,14 +5,30 @@ enum AppleTools {
     static let all: [AgentTool] = [notesCreate, notesSearch, calendarList, calendarCreate, remindersCreate, remindersList]
     static let store = EKEventStore()
 
+    /// One at a time: AppleScript isn't safe to run on several threads at once.
+    private static let scripts = DispatchQueue(label: "sidekick.applescript.tools", qos: .userInitiated)
+
     static func appleScript(_ src: String) async -> (String?, String?) {
         await withCheckedContinuation { cont in
-            DispatchQueue.global(qos: .userInitiated).async {
+            scripts.async {
                 var err: NSDictionary?
                 let out = NSAppleScript(source: src)?.executeAndReturnError(&err)
-                cont.resume(returning: (out?.stringValue, err?[NSAppleScript.errorMessage] as? String))
+                cont.resume(returning: (out.flatMap(text), err?[NSAppleScript.errorMessage] as? String))
             }
         }
+    }
+
+    /// A result as text. A list has no text of its own: its items, one per line (nil when there are none).
+    static func text(_ d: NSAppleEventDescriptor) -> String? {
+        if let s = d.stringValue { return s }
+        guard d.numberOfItems > 0 else { return nil }
+        return (1...d.numberOfItems).compactMap { d.atIndex($0)?.stringValue }.joined(separator: "\n")
+    }
+
+    /// Text inside a note, which Notes reads as HTML ("a < b" would lose everything after the sign).
+    static func html(_ s: String) -> String {
+        s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\n", with: "<br>")
     }
 
     static func asLiteral(_ s: String) -> String {
@@ -26,8 +42,8 @@ enum AppleTools {
         requiresConfirmation: { _, _ in false },
         run: { args, _ in
             let title = args["title"] as? String ?? "Note"
-            let body = (args["body"] as? String ?? "").replacingOccurrences(of: "\n", with: "<br>")
-            let (_, err) = await appleScript("tell application \"Notes\" to make new note with properties {name:\(asLiteral(title)), body:\(asLiteral("<h1>\(title)</h1>" + body))}")
+            let body = html(args["body"] as? String ?? "")
+            let (_, err) = await appleScript("tell application \"Notes\" to make new note with properties {name:\(asLiteral(title)), body:\(asLiteral("<h1>\(html(title))</h1>" + body))}")
             return err.map { .error($0) } ?? ToolResult(text: "note \"\(title)\" created")
         })
 

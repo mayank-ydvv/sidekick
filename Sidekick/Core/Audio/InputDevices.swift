@@ -64,7 +64,7 @@ enum InputDevices {
         AudioObjectPropertyAddress(mSelector: s, mScope: scope, mElement: kAudioObjectPropertyElementMain)
     }
 
-    private static func read<T>(_ id: AudioObjectID, _ s: AudioObjectPropertySelector, _ initial: T) -> T? {
+    private static func read<T: BitwiseCopyable>(_ id: AudioObjectID, _ s: AudioObjectPropertySelector, _ initial: T) -> T? {
         var addr = address(s)
         var value = initial
         var size = UInt32(MemoryLayout<T>.size)

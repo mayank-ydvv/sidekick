@@ -13,19 +13,32 @@ enum Schedule: Equatable {
 
     static func parse(_ raw: String) -> Schedule? {
         let s = raw.lowercased().trimmingCharacters(in: .whitespaces)
-        let parts = s.split(separator: " ").map(String.init)
+        var parts = s.split(separator: " ").map(String.init).filter { $0 != "at" }
+        // "9 am" → "9am"
+        if parts.count >= 2, let last = parts.last, last == "am" || last == "pm" { parts.removeLast(); parts[parts.count - 1] += last }
         guard !parts.isEmpty else { return nil }
+        // "every day at 9am", "every monday at 8:00", "every weekday at 9am"
+        if parts.count == 3, parts[0] == "every", time(parts[2]) != nil {
+            switch parts[1] {
+            case "day": parts = ["daily", parts[2]]
+            case "weekday": parts = ["weekdays", parts[2]]
+            case "weekend": parts = ["weekends", parts[2]]
+            default: parts.removeFirst()
+            }
+        }
 
         if parts.count == 5, parts.allSatisfy({ $0.range(of: #"^[\d*,\-/]+$"#, options: .regularExpression) != nil }) {
-            guard let m = field(parts[0], 0...59), let h = field(parts[1], 0...23), let d = field(parts[4], 0...6) else { return nil }
-            return .cron(minutes: m, hours: h, weekdays: Set(d.map { $0 + 1 }))
+            // Days of the month and months aren't supported: say so instead of quietly running every day.
+            guard parts[2] == "*", parts[3] == "*",
+                  let m = field(parts[0], 0...59), let h = field(parts[1], 0...23), let d = field(parts[4], 0...7) else { return nil }
+            return .cron(minutes: m, hours: h, weekdays: Set(d.map { $0 % 7 + 1 }))   // Sunday is 0 or 7
         }
         if parts[0] == "every", parts.count >= 2 {
             let n = parts.count == 3 ? Double(parts[1]) : 1
             let unit = parts.last!
-            guard let n, n > 0 else { return nil }
+            guard let n, n > 0, n <= 10_000 else { return nil }
             if unit.hasPrefix("min") { return .interval(max(5, n) * 60) }
-            if unit.hasPrefix("hour") { return .interval(n * 3600) }
+            if unit.hasPrefix("hour") { return .interval(max(300, n * 3600)) }
             if unit.hasPrefix("day") { return .interval(n * 86_400) }
             return nil
         }
@@ -44,7 +57,13 @@ enum Schedule: Equatable {
         }
     }
 
-    static func day(_ s: String) -> Int? { dayNames[String(s.prefix(3))] }
+    /// "mon", "tues", "wednesday", "fridays" (but not "month").
+    static func day(_ s: String) -> Int? {
+        let names = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
+        let one = s.count > 5 && s.hasSuffix("s") ? String(s.dropLast()) : s
+        guard one.count >= 3, let i = names.firstIndex(where: { $0.hasPrefix(one) }) else { return nil }
+        return i + 1
+    }
 
     /// "21:00", "9pm", "9:30am", "0930".
     static func time(_ s: String) -> (Int, Int)? {
@@ -101,8 +120,7 @@ enum Schedule: Equatable {
             }.min()
         case .cron(let mins, let hours, let days):
             // Walk minute by minute over at most 8 days (bounded; cron sets are tiny).
-            var t = calendar.date(bySetting: .second, value: 0, of: date.addingTimeInterval(60)) ?? date.addingTimeInterval(60)
-            if t <= date { t = t.addingTimeInterval(60) }
+            var t = Date(timeIntervalSinceReferenceDate: (floor(date.timeIntervalSinceReferenceDate / 60) + 1) * 60)
             for _ in 0..<(8 * 24 * 60) {
                 let c = calendar.dateComponents([.minute, .hour, .weekday], from: t)
                 if mins.contains(c.minute!), hours.contains(c.hour!), days.contains(c.weekday!) { return t }

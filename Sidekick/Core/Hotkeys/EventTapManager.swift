@@ -180,9 +180,9 @@ final class EventTapManager {
                 if let e = detectors[b]!.keyDown(at: now) { emit(e, b) }
             }
             let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
-            if Int(keyCode) == homeChord.keyCode, ModifierSet(cgFlags: event.flags) == homeChord.modifiers,
-               event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
-                onHome?()
+            if Int(keyCode) == homeChord.keyCode, ModifierSet(cgFlags: event.flags) == homeChord.modifiers {
+                // Repeats of a held key are swallowed too, or they'd reach the app in front.
+                if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 { onHome?() }
                 return true
             }
             let chord = KeyChord(keyCode: Int(keyCode), modifiers: ModifierSet(cgFlags: event.flags))

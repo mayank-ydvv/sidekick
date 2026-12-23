@@ -358,13 +358,18 @@ private struct CalendarCard: View {
     private func loadNext() {
         if DemoMode.active { next = ("design review", "3:30 pm"); return }
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return }
-        let store = EKEventStore(), now = Date()
-        let end = Calendar.current.startOfDay(for: now).addingTimeInterval(86_400)
-        let e = store.events(matching: store.predicateForEvents(withStart: now, end: end, calendars: nil))
-            .filter { $0.endDate > now }.sorted { $0.startDate < $1.startDate }.first
-        guard let e else { next = nil; return }
-        let tf = DateFormatter(); tf.timeStyle = .short
-        next = (e.title ?? "event", e.isAllDay ? "all-day" : tf.string(from: e.startDate))
+        // Off the main thread: asking the calendar takes a moment, just when the notch is opening.
+        Task {
+            next = await Task.detached(priority: .userInitiated) { () -> (title: String, time: String)? in
+                let store = AppleTools.store, now = Date()
+                let end = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now)) ?? now
+                let e = store.events(matching: store.predicateForEvents(withStart: now, end: end, calendars: nil))
+                    .filter { $0.endDate > now }.sorted { $0.startDate < $1.startDate }.first
+                guard let e else { return nil }
+                let tf = DateFormatter(); tf.timeStyle = .short
+                return (e.title ?? "event", e.isAllDay ? "all-day" : tf.string(from: e.startDate))
+            }.value
+        }
     }
 }
 
@@ -558,7 +563,9 @@ private struct NoteEditor: View {
     private func save() {
         if note.title.trimmingCharacters(in: .whitespaces).isEmpty, note.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             notes.remove(note)
-        } else { notes.update(note) }
+        } else if notes.notes.first(where: { $0.id == note.id }).map({ $0.title != note.title || $0.body != note.body }) == true {
+            notes.update(note)   // only when something changed: just reading a note doesn't move it to the top
+        }
     }
 }
 

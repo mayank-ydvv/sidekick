@@ -295,7 +295,7 @@ actor GeminiClient {
                                   winner: HedgeWinner) -> AsyncThrowingStream<GeminiChunk, Error> {
         AsyncThrowingStream { continuation in
             let state = HedgeState()
-            func runOne(_ req: GeminiRequest, isPrimary: Bool) -> Task<Void, Never> {
+            @Sendable func runOne(_ req: GeminiRequest, isPrimary: Bool) -> Task<Void, Never> {
                 Task {
                     do {
                         for try await chunk in self.stream(req) {
@@ -496,7 +496,7 @@ actor GeminiClient {
                 if let s = secs, s <= Self.providerShortWait, !waitedForLimit {
                     waitedForLimit = true
                     Log.ai.notice("\(p.kind.name, privacy: .public) limit: waiting \(s, privacy: .public)s")
-                    try await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000))
+                    try await Task.sleep(nanoseconds: UInt64(max(0, s) * 1_000_000_000))
                     continue
                 }
                 throw ProviderError.rateLimited(p.kind, retryAfter: secs.map { Int($0.rounded(.up)) })

@@ -112,8 +112,7 @@ enum DictationCommand: Equatable, Sendable {
 
     /// "meet at five, scratch that, meet at six" → "Meet at six": keeps only what came after the last "scratch that".
     static func dropScratched(_ text: String) -> String {
-        let lower = text.lowercased()
-        guard let r = lower.range(of: "scratch that", options: .backwards) else { return text }
+        guard let r = text.range(of: "scratch that", options: [.backwards, .caseInsensitive]) else { return text }
         let tail = text[r.upperBound...].trimmingCharacters(in: CharacterSet.whitespaces.union(.punctuationCharacters))
         guard !tail.isEmpty else { return "" }   // "… scratch that" at the very end: drop the whole thing
         return TextCleaner.capitalizeSentences(tail.last.map { ".?!".contains($0) } == true ? tail : tail + (text.hasSuffix(".") ? "." : ""))

@@ -35,6 +35,10 @@ final class AudioCapture: @unchecked Sendable {
     private let lock = OSAllocatedUnfairLock(initialState: RingBuffer(capacity: Int(sampleRate * maxSeconds)))
     private var lastLevelTime: TimeInterval = 0
     private(set) var isRunning = false
+    /// The microphone went away while listening: what was recorded until then is still there for `stop()`.
+    private var lostInput = false
+    /// Counts recordings, so a check started for one can't act on the next.
+    private var recording = 0
     private var configObserver: NSObjectProtocol?
     /// Called (main queue) when the input device changed and capture restarted — or failed to.
     var onDeviceChange: ((Bool) -> Void)?
@@ -48,6 +52,9 @@ final class AudioCapture: @unchecked Sendable {
             }
         }
         macMicFailed = false
+        lostInput = false
+        recording += 1
+        let mine = recording
         restarts = 0
         lastMissedStart = false
         startedAt = ProcessInfo.processInfo.systemUptime
@@ -56,13 +63,14 @@ final class AudioCapture: @unchecked Sendable {
         isRunning = true
         // Running but deaf (no buffers at all) is the other failure mode: rebuild and restart once.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            guard let self, self.isRunning, self.buffersSinceStart == 0 else { return }
+            guard let self, self.isRunning, self.recording == mine, self.buffersSinceStart == 0 else { return }
             Log.audio.error("no audio from the microphone; rebuilding the audio engine")
             self.macMicFailed = true
             self.stopInput()
             self.needsRebuild = true
             do { try self.startEngine() } catch {
                 self.isRunning = false
+                self.lostInput = true
                 self.onDeviceChange?(false)
             }
         }
@@ -140,6 +148,7 @@ final class AudioCapture: @unchecked Sendable {
             onDeviceChange?(true)
         } catch {
             isRunning = false
+            lostInput = true
             Log.audio.error("restart after device change failed: \(error.localizedDescription, privacy: .public)")
             onDeviceChange?(false)
         }
@@ -167,10 +176,11 @@ final class AudioCapture: @unchecked Sendable {
     /// Stops capture and returns everything recorded since `start()`.
     @discardableResult
     func stop() -> [Float] {
-        guard isRunning else { return [] }
+        guard isRunning || lostInput else { return [] }
         let mic = macMic != nil ? "built-in" : InputDevices.describe(InputDevices.defaultInput().flatMap(InputDevices.transport))
-        stopInput()
+        if isRunning { stopInput() }
         isRunning = false
+        lostInput = false
         let samples = lock.withLock { $0.snapshot() }
         lastHeld = ProcessInfo.processInfo.systemUptime - startedAt
         lastMissedStart = Self.missedStart(held: lastHeld, samples: samples, restarted: restarts > 0)

@@ -142,9 +142,18 @@ final class TextInserter {
         var selected: String
         /// The app the user was writing in — replacing only happens if it's still in front.
         var pid: pid_t = 0
+        /// Only the start of what would be replaced fits in the question. Putting a corrected version of that in
+        /// place of everything would lose the rest.
+        var cut = false
+        static let maxText = 4000
     }
 
     static let editableRoles: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"]
+
+    static func snapshot(text: String, selected: String, pid: pid_t) -> FieldSnapshot {
+        FieldSnapshot(text: String(text.prefix(FieldSnapshot.maxText)), selected: String(selected.prefix(FieldSnapshot.maxText)), pid: pid,
+                      cut: (selected.isEmpty ? text : selected).count > FieldSnapshot.maxText)
+    }
 
     static func focusedField() -> FieldSnapshot? {
         guard let el = focusedElement() else { return nil }
@@ -155,8 +164,7 @@ final class TextInserter {
               let text = value(el), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         var sel: CFTypeRef?
         AXUIElementCopyAttributeValue(el, kAXSelectedTextAttribute as CFString, &sel)
-        return FieldSnapshot(text: String(text.prefix(4000)), selected: String(((sel as? String) ?? "").prefix(4000)),
-                             pid: NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0)
+        return snapshot(text: text, selected: (sel as? String) ?? "", pid: NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0)
     }
 
     /// Replaces what the user wrote with `text`: their selection if they selected something, otherwise the whole

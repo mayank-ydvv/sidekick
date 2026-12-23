@@ -8,12 +8,32 @@ enum FileTools {
     static func resolve(_ path: String, ctx: ToolContext) -> URL? {
         let expanded = (path as NSString).expandingTildeInPath
         let url = expanded.hasPrefix("/") ? URL(fileURLWithPath: expanded) : ctx.outputFolder.appendingPathComponent(expanded)
-        let target = url.standardizedFileURL.resolvingSymlinksInPath().path
+        let target = realPath(url.standardizedFileURL)
         for root in [ctx.outputFolder] + ctx.allowedFolders {
-            let r = root.standardizedFileURL.resolvingSymlinksInPath().path
+            let r = realPath(root.standardizedFileURL)
             if target == r || target.hasPrefix(r.hasSuffix("/") ? r : r + "/") { return URL(fileURLWithPath: target) }
         }
         return nil
+    }
+
+    /// The path with every link followed. Foundation leaves a path alone when the file doesn't exist yet, which would let
+    /// a new file land outside through a linked folder: so the part that exists is resolved and the rest added back.
+    static func realPath(_ url: URL, hops: Int = 0) -> String {
+        var existing = url, rest: [String] = []
+        while existing.path != "/" {
+            if let real = realpath(existing.path, nil) {
+                defer { free(real) }
+                return rest.reduce(URL(fileURLWithPath: String(cString: real))) { $0.appendingPathComponent($1) }.path
+            }
+            // A link to something that doesn't exist (yet): writing to it would create the file it points to.
+            if hops < 16, let to = try? FileManager.default.destinationOfSymbolicLink(atPath: existing.path) {
+                let target = to.hasPrefix("/") ? URL(fileURLWithPath: to) : existing.deletingLastPathComponent().appendingPathComponent(to)
+                return realPath(rest.reduce(target) { $0.appendingPathComponent($1) }.standardizedFileURL, hops: hops + 1)
+            }
+            rest.insert(existing.lastPathComponent, at: 0)
+            existing.deleteLastPathComponent()
+        }
+        return "/" + rest.joined(separator: "/")
     }
 
     static func safeName(_ s: String, ext: String) -> String {
@@ -151,13 +171,16 @@ enum XLSXWriter {
             try content.write(to: f, atomically: true, encoding: .utf8)
         }
         try? fm.removeItem(at: url)
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
-        p.currentDirectoryURL = tmp
-        p.arguments = ["-q", "-X", "-r", url.path, "[Content_Types].xml", "_rels", "xl"]
-        try p.run()
-        p.waitUntilExit()
-        guard p.terminationStatus == 0 else { throw CocoaError(.fileWriteUnknown) }
+        let zip = Subprocess.runAndWait("/usr/bin/zip", ["-q", "-X", "-r", url.path, "[Content_Types].xml", "_rels", "xl"], in: tmp, timeout: 30)
+        guard zip?.status == 0 else { throw CocoaError(.fileWriteUnknown) }
+    }
+
+    /// The cell as a plain number, or nil when it should stay text: codes with leading zeros ("007"), numbers too long
+    /// to keep every digit (card and account numbers), "1,5", "nan", "0x10". Commas between thousands are fine (also "1,00,000").
+    static func number(_ s: String) -> String? {
+        guard s.range(of: #"^-?(0|[1-9]\d*|[1-9]\d{0,2}(,\d{2,3})*,\d{3})(\.\d+)?([eE][+-]?\d{1,2})?$"#, options: .regularExpression) != nil,
+              s.prefix(while: { $0 != "e" && $0 != "E" }).filter(\.isNumber).count <= 15 else { return nil }
+        return s.replacingOccurrences(of: ",", with: "")
     }
 
     static func parts(header: [String], rows: [[String]]) -> [(String, String)] {
@@ -166,8 +189,11 @@ enum XLSXWriter {
             while n > 0 { let r = (n - 1) % 26; s = String(UnicodeScalar(65 + r)!) + s; n = (n - 1) / 26 }
             return s
         }
-        func esc(_ s: String) -> String {
-            s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+        func esc(_ raw: String) -> String {
+            // Control characters aren't allowed in the file at all: Excel would refuse to open it.
+            let s = String(String.UnicodeScalarView(raw.unicodeScalars.filter { $0.value >= 32 || $0 == "\n" || $0 == "\t" || $0 == "\r" }
+                .filter { $0.value != 0xFFFE && $0.value != 0xFFFF }))
+            return s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
                 .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
         }
         var sheet = #"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>"#
@@ -175,11 +201,10 @@ enum XLSXWriter {
             sheet += "<row r=\"\(r + 1)\">"
             for (c, v) in row.enumerated() {
                 let ref = "\(col(c))\(r + 1)"
-                let trimmed = v.replacingOccurrences(of: ",", with: "")
-                if r > 0, Double(trimmed) != nil, !v.isEmpty {
-                    sheet += "<c r=\"\(ref)\"><v>\(trimmed)</v></c>"
+                if r > 0, let n = number(v) {
+                    sheet += "<c r=\"\(ref)\"><v>\(n)</v></c>"
                 } else {
-                    sheet += "<c r=\"\(ref)\" t=\"inlineStr\"><is><t>\(esc(v))</t></is></c>"
+                    sheet += "<c r=\"\(ref)\" t=\"inlineStr\"><is><t\(v.first?.isWhitespace == true || v.last?.isWhitespace == true ? " xml:space=\"preserve\"" : "")>\(esc(v))</t></is></c>"
                 }
             }
             sheet += "</row>"

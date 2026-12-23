@@ -31,7 +31,13 @@ struct Skill: Identifiable, Equatable {
     }
 
     func matches(_ text: String) -> Bool {
-        triggers.isEmpty || triggers.contains { text.lowercased().contains($0) }
+        // From the start of a word: "art" is in "artwork" but not in "start".
+        guard !triggers.isEmpty else { return true }
+        func plain(_ s: String) -> String {
+            " " + s.lowercased().map { $0.isLetter || $0.isNumber ? String($0) : " " }.joined().split(separator: " ").joined(separator: " ")
+        }
+        let t = plain(text)
+        return triggers.contains { let p = plain($0); return p.count > 1 && t.contains(p) }
     }
 }
 
@@ -97,23 +103,33 @@ final class SkillLibrary {
 
     func save(name: String, description: String, triggers: String, body: String, existing: Skill? = nil) {
         let slug = name.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: "-")
-        let file = existing?.file ?? directory.appendingPathComponent((slug.isEmpty ? "skill" : slug) + ".md")
+        let file = existing?.file ?? freeFile((slug.isEmpty ? "skill" : slug) + ".md")
         let text = "---\nname: \(name)\ndescription: \(description)\ntriggers: \(triggers)\n---\n\(body)\n"
         try? text.write(to: file, atomically: true, encoding: .utf8)
         enabled.insert(file.lastPathComponent)
         reload()
     }
 
+    /// A file name that isn't taken ("name.md", "name 2.md"…), so one skill never replaces another.
+    private func freeFile(_ name: String) -> URL {
+        let base = directory.appendingPathComponent(name)
+        var url = base, n = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = directory.appendingPathComponent("\(base.deletingPathExtension().lastPathComponent) \(n).md")
+            n += 1
+        }
+        return url
+    }
+
     func delete(_ s: Skill) {
-        try? FileManager.default.removeItem(at: s.file)
+        try? FileManager.default.trashItem(at: s.file, resultingItemURL: nil)   // you may have written it yourself
         enabled.remove(s.id)
         reload()
     }
 
     func importFile(_ url: URL) {
-        let dest = directory.appendingPathComponent(url.lastPathComponent)
-        try? FileManager.default.removeItem(at: dest)
-        try? FileManager.default.copyItem(at: url, to: dest)
+        if url.deletingLastPathComponent().standardizedFileURL == directory.standardizedFileURL { return reload() }   // already here
+        try? FileManager.default.copyItem(at: url, to: freeFile(url.lastPathComponent))
         reload()
     }
 }

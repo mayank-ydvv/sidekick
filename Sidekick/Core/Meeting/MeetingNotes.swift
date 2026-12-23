@@ -25,6 +25,10 @@ final class MeetingNotes {
     private let system = SystemAudioCapture()
     private var loop: Task<Void, Never>?
     private var stopRequested = false
+    /// Asked to start, and waiting for the call's sound (which can take a moment).
+    private var starting = false
+    /// When the audio that's being collected now began.
+    private var chunkStart = Date()
     private var startedAt = Date()
     private var callApp: String?
 
@@ -51,7 +55,9 @@ final class MeetingNotes {
     // MARK: Start / stop
 
     func start(callApp: String?) async {
-        guard phase == .idle else { return }
+        guard phase == .idle, !starting else { return }
+        starting = true
+        defer { starting = false }
         do { try mic.start() } catch {
             island.show(.init(kind: .hint(text: "can't take notes — no microphone"), duration: 5)); return
         }
@@ -63,6 +69,7 @@ final class MeetingNotes {
         _ = mic.drain()
         _ = system.drain()
         startedAt = Date()
+        chunkStart = startedAt
         self.callApp = callApp
         lines = []
         stopRequested = false
@@ -128,8 +135,9 @@ final class MeetingNotes {
     // MARK: Transcribing
 
     private func flush() async {
-        await transcribeChunk(mine: mic.drain(), theirs: system.drain(),
-                              offset: Date().timeIntervalSince(startedAt) - chunkSeconds)
+        let began = chunkStart
+        chunkStart = Date()
+        await transcribeChunk(mine: mic.drain(), theirs: system.drain(), offset: began.timeIntervalSince(startedAt))
     }
 
     private func transcribeChunk(mine: [Float], theirs: [Float], offset: TimeInterval) async {

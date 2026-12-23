@@ -32,11 +32,16 @@ enum ParsedEvent: Equatable, Sendable {
 /// containing `]`, and malformed tags (dropped, never crashes). O(n) over the stream.
 struct TagParser {
     static let maxTagLength = 600
+    /// Tags that carry text (a corrected paragraph, a task) can be long; cut short, the rest would be read out loud.
+    static let maxTextTagLength = 20_000
+    private static let textTags: Set<String> = ["TYPE", "REPLACE", "AGENT"]
 
     private var inTag = false
     private var inQuote = false
     private var escaped = false
     private var buffer = ""
+    private var length = 0        // of `buffer` (counting a long string again for every character would be slow)
+    private var limit = maxTagLength
     /// Names of tags that couldn't be understood (for the log).
     private(set) var dropped: [String] = []
 
@@ -53,12 +58,16 @@ struct TagParser {
                 if ch == "[" {
                     inTag = true
                     buffer = ""
+                    length = 0
+                    limit = Self.maxTagLength
                 } else {
                     text.append(ch)
                 }
                 continue
             }
             // Inside a tag.
+            length += 1
+            if ch.isWhitespace, length <= 12, Self.textTags.contains(buffer.uppercased()) { limit = Self.maxTextTagLength }
             if inQuote {
                 buffer.append(ch)
                 if escaped { escaped = false }
@@ -79,10 +88,12 @@ struct TagParser {
             } else if ch == "[" {
                 // Unbalanced: drop what we had and start a new tag.
                 buffer = ""
+                length = 0
+                limit = Self.maxTagLength
             } else {
                 buffer.append(ch)
             }
-            if inTag, buffer.count > Self.maxTagLength {
+            if inTag, length > limit {
                 inTag = false; inQuote = false; escaped = false; buffer = ""
             }
         }
@@ -127,7 +138,8 @@ struct TagParser {
             return .highlight(y1: y1, x1: x1, y2: y2, x2: x2, label: label)
         case "STEP":
             guard let n = num("n") else { return nil }
-            return .step(n: Int(n), of: num("of").map { Int($0) })
+            func whole(_ v: Double) -> Int { Int(min(max(v, 0), 999)) }
+            return .step(n: whole(n), of: num("of").map(whole))
         case "WAIT_CLICK": return .waitClick
         case "ESCALATE": return .escalate
         case "AGENT":
@@ -179,7 +191,7 @@ struct TagParser {
                 while i < s.endIndex {
                     let c = s[i]
                     i = s.index(after: i)
-                    if esc { value.append(c); esc = false; continue }
+                    if esc { value.append(c == "n" ? "\n" : c == "t" ? "\t" : c); esc = false; continue }
                     if c == "\\" { esc = true; continue }
                     if c == q { break }
                     value.append(c)

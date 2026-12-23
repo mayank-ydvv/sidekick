@@ -13,7 +13,16 @@ struct ChatAttachment: Identifiable, Equatable {
 
     static let maxBytes = 15_000_000
 
+    /// A picture that was pasted or dropped without a file (from a browser, a screenshot). Only PNG is sent on.
+    static func image(_ data: Data) -> ChatAttachment? {
+        let png = data.starts(with: [0x89, 0x50, 0x4E, 0x47]) ? data
+            : NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
+        guard let png, png.count <= maxBytes else { return nil }
+        return ChatAttachment(name: "picture.png", mimeType: "image/png", data: png)
+    }
+
     static func load(_ url: URL) -> ChatAttachment? {
+        guard url.isFileURL else { return nil }
         guard let data = try? Data(contentsOf: url), data.count <= maxBytes else { return nil }
         let type = UTType(filenameExtension: url.pathExtension) ?? .data
         let mime = type.preferredMIMEType ?? "application/octet-stream"
@@ -44,6 +53,10 @@ final class ChatStore {
     private(set) var searchHits: Set<Int64>? = nil
     var showArchived = false
     var streaming: StreamingMessage?
+    /// The chat the answer is being written in (nil: a new one).
+    private var streamingIn: Int64?
+    /// The answer being written, if it belongs to the chat on screen.
+    var visibleStreaming: StreamingMessage? { streamingIn == nil || streamingIn == selectedId ? streaming : nil }
     var drafts: [Int64: String] = [:]
     var newChatDraft = ""
     var errorText: String?
@@ -158,12 +171,26 @@ final class ChatStore {
     }
 
     private func loadMessages() {
-        guard let id = selectedId else { messages = []; return }
+        messages.removeAll { $0.conversationId != selectedId }
+        guard let id = selectedId else { return }
         Task {
             let list = (try? await db.messages(conversationId: id)) ?? []
-            if self.selectedId == id { self.messages = list }
+            if self.selectedId == id { self.messages = Self.merged(list, with: self.messages, chat: id) }
             if self.selected?.unread == true { try? await db.setUnread(id, false) }
         }
+    }
+
+    /// What was read from the database, plus messages added on screen while it was being read.
+    nonisolated static func merged(_ stored: [MessageRecord], with shown: [MessageRecord], chat: Int64) -> [MessageRecord] {
+        let known = Set(stored.compactMap(\.id))
+        let newer = shown.filter { m in m.conversationId == chat && m.id.map { !known.contains($0) } ?? false }
+        return (stored + newer).sorted { ($0.id ?? 0) < ($1.id ?? 0) }
+    }
+
+    /// Shows a saved message, unless another chat is on screen by now or it's there already.
+    private func show(_ m: MessageRecord) {
+        guard selectedId == m.conversationId, !messages.contains(where: { $0.id == m.id }) else { return }
+        messages.append(m)
     }
 
     func newChat() {
@@ -215,7 +242,7 @@ final class ChatStore {
         draft = ""
         if let c = selected, c.kind == "buddy", let bid = c.buddyId, let cid = c.id {
             Task {
-                if let m = try? await db.addMessage(MessageRecord(conversationId: cid, role: "user", text: trimmed)) { self.messages.append(m) }
+                if let m = try? await db.addMessage(MessageRecord(conversationId: cid, role: "user", text: trimmed)) { self.show(m) }
                 self.onBuddyTask?(bid, trimmed)
             }
             return
@@ -244,8 +271,8 @@ final class ChatStore {
         var cid = selectedId
         if cid == nil, let c = try? await db.createConversation(title: user) { cid = c.id; selectedId = c.id }
         guard let cid else { return }
-        if let u = try? await db.addMessage(MessageRecord(conversationId: cid, role: "user", text: user)) { messages.append(u) }
-        if let a = try? await db.addMessage(MessageRecord(conversationId: cid, role: "assistant", text: reply + " ✓", model: "on this mac")) { messages.append(a) }
+        if let u = try? await db.addMessage(MessageRecord(conversationId: cid, role: "user", text: user)) { show(u) }
+        if let a = try? await db.addMessage(MessageRecord(conversationId: cid, role: "assistant", text: reply + " ✓", model: "on this mac")) { show(a) }
     }
 
     /// Re-asks the last user message.
@@ -271,7 +298,7 @@ final class ChatStore {
     }
 
     private func run(userText: String, shownText: String, attachments: [ChatAttachment], includeScreen: Bool, tier forced: ModelTier?) async {
-        defer { streaming = nil; task = nil }
+        defer { streaming = nil; streamingIn = nil; task = nil }
         do {
             var convId = selectedId
             let isNew = convId == nil
@@ -281,8 +308,11 @@ final class ChatStore {
                 selectedId = c.id
             }
             guard let cid = convId else { return }
+            streamingIn = cid
             let userMsg = try await db.addMessage(MessageRecord(conversationId: cid, role: "user", text: shownText))
-            messages.append(userMsg)
+            show(userMsg)
+            // From the database: another chat may be on screen by now.
+            let earlier = ((try? await db.messages(conversationId: cid)) ?? messages.filter { $0.conversationId == cid }).filter { $0.id != userMsg.id }
 
             let shot = includeScreen ? try? await capturer.capture(readBrowserURL: settings.data.readBrowserURL) : nil
             var ctx = PromptBuilder.Context(profile: memory.promptProfile, volatile: memory.promptVolatile,
@@ -293,7 +323,7 @@ final class ChatStore {
 
             // History: last 10 exchanges as text; attachments + screen only on the new turn.
             var turns: [GeminiTurn] = []
-            for m in messages.dropLast().suffix(PromptBuilder.maxHistory * 2) {
+            for m in earlier.suffix(PromptBuilder.maxHistory * 2) {
                 turns.append(GeminiTurn(role: m.role == "user" ? .user : .model, text: m.text))
             }
             var textParts = userText
@@ -320,6 +350,7 @@ final class ChatStore {
             }
             var lastUsage: TokenUsage?
             var servedBy: String?
+            var cutOff = false
             for _ in 0..<3 {
                 let req = GeminiRequest(model: model, system: PromptBuilder.system(template: chatTemplate, context: ctx) + PromptBuilder.languageLine(for: userText),
                                         turns: turns, thinkingLevel: smart ? settings.data.smartThinkingLevel : "low",
@@ -330,6 +361,7 @@ final class ChatStore {
                         if !chunk.text.isEmpty { streaming?.append(chunk.text) }
                         if let u = chunk.usage { lastUsage = u }
                         if let m = chunk.model { servedBy = m }
+                        if let f = chunk.finishReason { cutOff = AICommands.wasCutOff(f) }
                     }
                 } catch is CancellationError {
                 } catch let e as GeminiError where !smart && model != settings.data.cheapModel
@@ -344,6 +376,11 @@ final class ChatStore {
                     model = settings.data.fastModel
                     modelNote = "answered by the fast model · smart model isn't on your plan"
                     continue   // retry once on the fast model
+                } catch let e as GeminiError where smart && (streaming?.text.isEmpty ?? true) && TalkCoordinator.shouldFallBack(e) {
+                    smart = false   // busy or over its limit right now: the fast model answers this one
+                    model = settings.data.fastModel
+                    modelNote = "answered by the fast model · the smart model is busy"
+                    continue
                 } catch {
                     if !Task.isCancelled { errorText = Friendly.message(error) }
                 }
@@ -351,6 +388,7 @@ final class ChatStore {
             }
             let reply = streaming?.text ?? ""
             if let servedBy { model = servedBy; modelNote = "answered by " + TalkCoordinator.freeNote(servedBy) }
+            if cutOff, !reply.isEmpty { modelNote = (modelNote.map { $0 + " · " } ?? "") + "the reply was too long and got cut off. say \"continue\" for the rest" }
             if !reply.isEmpty, model == settings.data.fastModel { ModelHealth.succeeded(model) }
             var cost = 0.0
             if let u = lastUsage { cost = usage.record(model: model, usage: u) }
@@ -358,7 +396,7 @@ final class ChatStore {
             let saved = try await db.addMessage(MessageRecord(conversationId: cid, role: "assistant", text: reply, model: model,
                                                               inputTokens: lastUsage?.inputTokens ?? 0,
                                                               outputTokens: lastUsage?.outputTokens ?? 0, costUSD: cost))
-            if selectedId == cid { messages.append(saved) }
+            show(saved)
             memoryUpdater.record(ConversationTurn(user: userText, assistant: String(reply.prefix(1500))))
             if isNew { Task { await self.generateTitle(cid, user: userText, reply: reply) } }
         } catch {
@@ -404,13 +442,16 @@ final class ChatStore {
         Task {
             do {
                 let cid: Int64
-                if let id = voiceConversationId, let c = conversations.first(where: { $0.id == id }),
-                   Calendar.current.isDateInToday(c.updatedAt) {
+                let f = DateFormatter()
+                f.dateFormat = "MMM d"
+                let title = "voice chat · \(f.string(from: Date()).lowercased())"
+                // Today's voice chat, also after a restart.
+                if let c = conversations.first(where: { c in
+                    c.kind == "voice" && !c.archived && Calendar.current.isDateInToday(c.updatedAt) && (c.id == voiceConversationId || c.title == title)
+                }), let id = c.id {
                     cid = id
                 } else {
-                    let f = DateFormatter()
-                    f.dateFormat = "MMM d"
-                    let c = try await db.createConversation(title: "voice chat · \(f.string(from: Date()).lowercased())", kind: "voice")
+                    let c = try await db.createConversation(title: title, kind: "voice")
                     guard let id = c.id else { return }
                     cid = id
                     voiceConversationId = id
@@ -418,7 +459,7 @@ final class ChatStore {
                 let um = try await db.addMessage(MessageRecord(conversationId: cid, role: "user", text: user))
                 let am = try await db.addMessage(MessageRecord(conversationId: cid, role: "assistant", text: assistant, model: model,
                                                                inputTokens: u?.inputTokens ?? 0, outputTokens: u?.outputTokens ?? 0, costUSD: cost))
-                if selectedId == cid { messages += [um, am] }
+                show(um); show(am)
             } catch {
                 Log.app.error("voice turn save failed: \(error.localizedDescription, privacy: .public)")
             }

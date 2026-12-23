@@ -11,6 +11,10 @@ final class AlwaysOnListener {
     var isBusy: () -> Bool = { false }
     var onUtterance: (([Float]) -> Void)?
     var onChange: ((Bool) -> Void)?
+    /// It couldn't start, or the microphone went away.
+    var onProblem: (() -> Void)?
+    /// Use the Mac's own microphone while Bluetooth headphones are connected (keeps their sound good).
+    var useMacMic: () -> Bool = { false } { didSet { audio.useMacMic = useMacMic } }
 
     func toggle() { active ? stop() : start() }
 
@@ -18,7 +22,18 @@ final class AlwaysOnListener {
         guard !active else { return }
         do { try audio.start() } catch {
             Log.audio.error("always-on audio failed: \(error.localizedDescription, privacy: .public)")
+            onProblem?()
             return
+        }
+        audio.onDeviceChange = { [weak self] ok in
+            MainActor.assumeIsolated {
+                guard let self, !ok, self.active else { return }
+                self.active = false
+                self.segmenter.reset()
+                _ = self.audio.stop()
+                self.onChange?(false)
+                self.onProblem?()
+            }
         }
         active = true
         listenStart = ProcessInfo.processInfo.systemUptime

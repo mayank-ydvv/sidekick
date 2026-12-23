@@ -23,6 +23,8 @@ final class DictationController {
     var capturer: ScreenCapturer?
 
     private(set) var mode: Mode = .idle
+    /// Says why nothing is being typed (no microphone, speech model still loading).
+    var onProblem: ((String) -> Void)?
     private var taps = TapCounter()
     private var startedAt: TimeInterval = 0
     private var lastVoiceAt: TimeInterval = 0
@@ -63,6 +65,8 @@ final class DictationController {
             startRecording()
         case (.armed, .handsFree):
             break   // a tap while hands-free stops it (on .tap below)
+        case (.began, .idle) where !audio.isRunning:
+            break   // the microphone didn't start (already said so): don't pretend to listen
         case (.began, .idle), (.began, .holding):
             if mode != .holding { overlay?.beginInkCapture(modifiers: settings.data.dictateKeys) }
             mode = .holding
@@ -76,6 +80,7 @@ final class DictationController {
             if taps.tap(at: now) >= 2 {
                 taps.reset()
                 startRecording()
+                guard audio.isRunning else { return }
                 mode = .handsFree
                 showHUD(handsFree: true)
             } else {
@@ -92,6 +97,7 @@ final class DictationController {
         guard !audio.isRunning else { return }
         do { try audio.start() } catch {
             Log.audio.error("dictation audio failed: \(error.localizedDescription, privacy: .public)")
+            onProblem?("i can't hear the microphone — check sound settings")
             return
         }
         startedAt = now
@@ -120,6 +126,15 @@ final class DictationController {
         hud.show()
     }
 
+    /// The microphone went away while dictating: type what was said until then. (Waiting for more would block talking too.)
+    func microphoneLost() {
+        switch mode {
+        case .holding: finish(strokes: overlay?.endInkCapture() ?? [])
+        case .handsFree: finish()
+        case .idle, .processing: break
+        }
+    }
+
     private func finish(strokes: [[CGPoint]] = []) {
         let samples = audio.stop()
         audio.onLevel = { [weak state] lvl in state?.level = lvl }
@@ -127,6 +142,7 @@ final class DictationController {
         state.dictation = .processing
         work = Task { [weak self] in
             await self?.process(samples, strokes: strokes)
+            guard !Task.isCancelled else { return }   // cancelled: a new dictation may be on already
             self?.mode = .idle
             self?.state.dictation = .idle
             self?.hud.hide()
@@ -151,7 +167,14 @@ final class DictationController {
                                                    prompt: dictionary.promptWords) {
             raw = cloud
         } else {
-            guard await stt.isReady, let local = try? await stt.transcribe(trimmed, language: lang, prompt: dictionary.promptWords) else { return }
+            guard await stt.isReady else {
+                if !Task.isCancelled { onProblem?("getting my ears ready — try that again in a moment") }
+                return
+            }
+            guard let local = try? await stt.transcribe(trimmed, language: lang, prompt: dictionary.promptWords) else {
+                if !Task.isCancelled { onProblem?("i couldn't understand that one — try again?") }
+                return
+            }
             raw = local
         }
         var text = TalkCoordinator.cleanTranscript(raw)
@@ -294,6 +317,7 @@ final class DictationController {
 @MainActor
 final class DictationHUD {
     private let panel: NSPanel
+    private var shown = false
     static let size = CGSize(width: 180, height: 44)
 
     init(state: AppState) {
@@ -311,17 +335,20 @@ final class DictationHUD {
     func show() {
         let screen = NSScreen.real(at: NSScreen.pointer) ?? NSScreen.focused
         let vf = screen.visibleFrame
+        shown = true
         panel.setFrameOrigin(CGPoint(x: vf.midX - Self.size.width / 2, y: vf.minY + 28))
         panel.alphaValue = 1
         panel.orderFrontRegardless()
     }
 
     func hide() {
+        shown = false
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = Motion.CA.fadeFast
             panel.animator().alphaValue = 0
-        }, completionHandler: { [panel] in
-            MainActor.assumeIsolated { panel.orderOut(nil) }
+        }, completionHandler: { [weak self] in
+            // Not if it was shown again while fading out.
+            MainActor.assumeIsolated { if let self, !self.shown { self.panel.orderOut(nil) } }
         })
     }
 }

@@ -66,12 +66,20 @@ final class SystemWatchers: NSObject {
         guard let before = lastPower else { return }
         if now.charging != before.charging {
             hub?.show(.init(kind: .charging(percent: now.percent, charging: now.charging), duration: 3))
-        } else if !now.charging, now.percent < before.percent, [20, 10, 5].contains(now.percent) {
+        } else if !now.charging, Self.passedLow(from: before.percent, to: now.percent) {
             hub?.show(.init(kind: .lowBattery(percent: now.percent), duration: 5))
         }
     }
 
+    /// It went to or below 20, 10 or 5 % (the reading can skip a percent, or many while the Mac sleeps).
+    nonisolated static func passedLow(from before: Int, to now: Int) -> Bool {
+        [20, 10, 5].contains { before > $0 && now <= $0 }
+    }
+
     // MARK: Volume
+
+    /// Devices already being listened to: they come and go (headphones), and each needs it only once.
+    private var volumeWatched = Set<AudioObjectID>(), micWatched = Set<AudioObjectID>()
 
     private var outputDevice = AudioObjectID(0)
     private var lastVolume: (Float, Bool)?
@@ -88,6 +96,8 @@ final class SystemWatchers: NSObject {
     private func attachOutput(announce: Bool) {
         outputDevice = Self.defaultDevice(output: true) ?? 0
         guard outputDevice != 0 else { return }
+        lastVolume = Self.volume(outputDevice)
+        guard volumeWatched.insert(outputDevice).inserted else { return }
         for sel in [kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioDevicePropertyMute] {
             var addr = AudioObjectPropertyAddress(mSelector: sel, mScope: kAudioDevicePropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
             let dev = outputDevice
@@ -98,7 +108,6 @@ final class SystemWatchers: NSObject {
                 }
             }
         }
-        lastVolume = Self.volume(outputDevice)
     }
 
     private func volumeChanged() {
@@ -283,20 +292,30 @@ final class SystemWatchers: NSObject {
     private var micOn = false, camOn = false
     private var micSince: Date?
 
-    static let callApps: [String: String] = [
+    nonisolated static let callApps: [String: String] = [
         "com.apple.FaceTime": "FaceTime", "us.zoom.xos": "Zoom", "com.microsoft.teams2": "Teams", "com.microsoft.teams": "Teams",
         "net.whatsapp.WhatsApp": "WhatsApp", "com.hnc.Discord": "Discord", "com.tinyspeck.slackmacgap": "Slack",
         "com.cisco.webexmeetingsapp": "Webex", "com.skype.skype": "Skype", "com.apple.MobileSMS": "Messages",
     ]
 
+    /// Watches the microphone that's in use now (connecting headphones changes it).
+    private func attachMic() {
+        guard let mic = Self.defaultDevice(output: false), micWatched.insert(mic).inserted else { return }
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceIsRunningSomewhere,
+                                              mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        AudioObjectAddPropertyListenerBlock(mic, &addr, .main) { [weak self] _, _ in
+            // Our own capture toggles this too; evaluate after it settles.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { MainActor.assumeIsolated { self?.evaluatePrivacy() } }
+        }
+    }
+
     private func startPrivacy() {
-        if let mic = Self.defaultDevice(output: false) {
-            var addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceIsRunningSomewhere,
-                                                  mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-            AudioObjectAddPropertyListenerBlock(mic, &addr, .main) { [weak self] _, _ in
-                // Our own capture toggles this too; evaluate after it settles.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { MainActor.assumeIsolated { self?.evaluatePrivacy() } }
-            }
+        attachMic()
+        var input = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice,
+                                               mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &input, .main) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.attachMic() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { MainActor.assumeIsolated { self?.evaluatePrivacy() } }
         }
         for cam in Self.cameras() {
             var addr = CMIOObjectPropertyAddress(mSelector: CMIOObjectPropertySelector(kCMIODevicePropertyDeviceIsRunningSomewhere),

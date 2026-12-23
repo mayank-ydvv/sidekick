@@ -50,7 +50,9 @@ final class BuddyStore {
     @discardableResult
     func create(name raw: String, role: String, avatar: String? = nil) async throws -> BuddyRecord {
         let base = Self.cleanName(raw)
-        let name = buddy(named: base) != nil ? base + " 2" : base
+        var name = base, n = 2
+        while buddy(named: name) != nil { name = "\(base) \(n)"; n += 1 }
+        let chosen = name
         let folder = Self.folder(for: name)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let memFile = folder.appendingPathComponent("MEMORY.md")
@@ -59,9 +61,9 @@ final class BuddyStore {
         }
         let av = avatar ?? BuddyAvatar.preset(for: name)
         let rec = try await db.writer.write { db -> BuddyRecord in
-            var b = BuddyRecord(name: name, avatar: av, rolePrompt: role, folderPath: folder.path)
+            var b = BuddyRecord(name: chosen, avatar: av, rolePrompt: role, folderPath: folder.path)
             try b.insert(db)
-            var c = ConversationRecord(buddyId: b.id, title: name.lowercased(), kind: "buddy")
+            var c = ConversationRecord(buddyId: b.id, title: chosen.lowercased(), kind: "buddy")
             try c.insert(db)
             return b
         }
@@ -127,6 +129,9 @@ final class BuddyStore {
     }
 
     func saveRoutine(_ r: RoutineRecord) async {
+        // Right away here too: the database reports its change a moment later, and until then the old
+        // "next run" would make the scheduler run it a second time.
+        if let i = routines.firstIndex(where: { $0.id == r.id }) { routines[i] = r }
         _ = try? await db.writer.write { try r.update($0) }
     }
 

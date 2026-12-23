@@ -43,10 +43,13 @@ final class TimerStore {
     // MARK: Timer
 
     func startTimer(seconds: TimeInterval, label: String = "") {
-        guard seconds > 0 else { return }
+        guard seconds > 0, seconds.isFinite else { return }
+        let seconds = min(seconds, Self.longest)
         timer = Timer(label: label.isEmpty ? Self.describe(seconds) : label, total: seconds, ends: Date().addingTimeInterval(seconds))
         schedule()
     }
+
+    static let longest: TimeInterval = 99 * 3600
 
     func pauseTimer() {
         guard var t = timer, t.running else { return }
@@ -78,7 +81,8 @@ final class TimerStore {
             self.onFinished?(cur)
         }
         fire = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, ends.timeIntervalSinceNow), execute: w)
+        // By the clock on the wall: the other kind of deadline stands still while the Mac sleeps, so it rang late.
+        DispatchQueue.main.asyncAfter(wallDeadline: .now() + max(0, ends.timeIntervalSinceNow), execute: w)
     }
 
     // MARK: Stopwatch

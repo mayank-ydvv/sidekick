@@ -51,6 +51,9 @@ final class TalkCoordinator {
     private var streaming = false
     private var pressActive = false
     private var smartUnavailable = false
+    /// The smart model just failed on this question: don't hand it over again.
+    private var smartFailedNow = false
+    private var smartOff: Bool { smartUnavailable || smartFailedNow }
     /// When the fast model is rate-limited / slow, talk uses the cheap model until this time.
     private var fastBlockedReason = ""
     static let talkFirstTokenTimeout: TimeInterval = 6
@@ -154,6 +157,7 @@ final class TalkCoordinator {
         pressFrontApp = NSWorkspace.shared.frontmostApplication?.processIdentifier
         // Barge-in: stop anything in flight before listening again.
         if pipeline != nil || tts.isSpeaking { cancelAll() }
+        pressActive = true
         overlay.clearAnnotations()
         turnFind = nil
         audio.onLevel = { [weak state] lvl in state?.level = lvl }
@@ -162,6 +166,7 @@ final class TalkCoordinator {
         } catch {
             Log.audio.error("audio start failed: \(error.localizedDescription, privacy: .public)")
             // Never fail silently: say so (the next press rebuilds the audio engine again).
+            pressActive = false   // or "listening…" and "didn't catch that" would take the message's place
             show(message: "i can't hear the microphone right now — check sound settings, then try again")
             return
         }
@@ -262,6 +267,11 @@ final class TalkCoordinator {
     }
 
     func cancelAll() {
+        if pressActive {
+            // The key is still down: letting go of it mustn't be answered with "didn't catch that".
+            pressActive = false
+            _ = overlay.endInkCapture()
+        }
         pipeline?.cancel()
         pipeline = nil
         streaming = false
@@ -366,6 +376,7 @@ final class TalkCoordinator {
     }
 
     private func run(samples: [Float], capture: Task<ScreenContext?, Never>?) async {
+        smartFailedNow = false
         state.level = 0
         state.phase = .transcribing
         let trimmed = VAD.trimSilence(samples)
@@ -562,7 +573,9 @@ final class TalkCoordinator {
             prompt += f.selected.isEmpty
                 ? "\n(Text in the field the user is writing in: «\(f.text)»)"
                 : "\n(The user selected this text in the field they're writing in: «\(f.selected)»)"
+            if f.cut { prompt += "\n(That's only the first part, the text is longer. Don't use [REPLACE] on it: if they want it changed, ask them to select a shorter part.)" }
         }
+        if smartOff { prompt += "\n(Nobody can take over this question: answer it yourself as well as you can, without [ESCALATE].)" }
 
         // The screenshot only goes along when the question could be about the screen (it adds 1–2.5 s).
         let attachShot = turnWantsMark || ScreenIntent.voiceNeedsScreen(userText, inked: inked, teaching: teaching.isActive,
@@ -570,7 +583,7 @@ final class TalkCoordinator {
         lastTurnUsedScreen = attachShot
         if !attachShot { state.timings["screenshot skipped"] = 1 }
         var tier = forced ?? ModelRouter.route(userText, mode: settings.data.modelTier)
-        if tier == .smart, smartUnavailable { tier = .fast }
+        if tier == .smart, smartOff { tier = .fast }
         let smart = tier == .smart
         let cheap = !forceFast && (useCheap || (!smart && ModelHealth.isBlocked(settings.data.fastModel)))
         let model = smart ? settings.data.smartModel : (cheap ? settings.data.cheapModel : settings.data.fastModel)
@@ -579,7 +592,8 @@ final class TalkCoordinator {
             system: PromptBuilder.system(template: template, context: ctx) + PromptBuilder.languageLine(for: userText),
             turns: PromptBuilder.turns(history: history, userText: prompt, screenshot: attachShot ? shot?.jpeg : nil),
             thinkingLevel: smart ? settings.data.smartThinkingLevel : settings.data.thinkingLevel,
-            maxOutputTokens: smart ? 4096 : 1024
+            // A corrected version of what they wrote has to fit in whole (it's thrown away when it's cut off).
+            maxOutputTokens: smart || (fieldAtPress.map { max($0.text.count, $0.selected.count) } ?? 0) > 1000 ? 4096 : 1024
         )
         // Fast model: tight latency watchdog (then the cheap model). Cheap model: a looser one, then one fresh retry —
         // its latency varies a lot and a stuck request is usually fast the second time.
@@ -640,7 +654,7 @@ final class TalkCoordinator {
                             // "Sure thing" waits until something is really marked.
                             if turnWantsMark { heldSpeech.append(s) } else { speak(s) }
                         }
-                    case .tag(.escalate) where !smart:
+                    case .tag(.escalate) where !smart && !smartOff:
                         escalate = true
                         break stream
                     case .tag(let tag):
@@ -677,6 +691,12 @@ final class TalkCoordinator {
             state.timings["model: smart"] = nil
             Log.ai.notice("smart model unavailable on this plan; falling back to fast")
             return await ask(userText: userText, shot: shot, inked: inked, tier: .fast)
+        } catch let e as GeminiError where smart && full.isEmpty && Self.shouldFallBack(e) {
+            // Busy or over its limit right now: an answer from the fast model beats an error.
+            smartFailedNow = true
+            state.timings["model: smart"] = nil
+            Log.ai.notice("smart model failed (\(e.localizedDescription, privacy: .public)); answering with the fast one")
+            return await ask(userText: userText, shot: shot, inked: inked, tier: .fast)
         } catch {
             if Task.isCancelled { return }
             if let u = lastUsage { usage.record(model: model, usage: u) }
@@ -698,7 +718,7 @@ final class TalkCoordinator {
         var cost = 0.0
         if let u = lastUsage { cost = usage.record(model: answeredBy, usage: u) }
 
-        if escalate, !smartUnavailable {
+        if escalate {
             // Flash asked for help: hand the same turn to the smart model.
             Log.ai.notice("escalating to smart model")
             tts.stop()
@@ -806,8 +826,31 @@ final class TalkCoordinator {
         }
     }
 
-    /// Speaks + shows a short line (agent finished, etc.). Suppressed entirely in quiet mode (unprompted).
+    private var waitingToSay: [String] = []
+    private var announcer: Task<Void, Never>?
+    /// You're talking, or waiting for or hearing an answer.
+    private var inConversation: Bool { pressActive || pipeline != nil || tts.isSpeaking || micBusyElsewhere() }
+
+    /// Speaks + shows a short line (agent finished, etc.), once you're done talking and it isn't answering something.
+    /// Suppressed entirely in quiet mode (unprompted).
     func announce(_ text: String) {
+        if !inConversation, waitingToSay.isEmpty { return announceNow(text) }
+        waitingToSay.append(text)
+        guard announcer == nil else { return }
+        announcer = Task { [weak self] in
+            var waited = 0.0
+            while let self, !self.waitingToSay.isEmpty {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                waited += 0.3
+                if self.inConversation, waited < 90 { continue }
+                waited = 0
+                self.announceNow(self.waitingToSay.removeFirst())
+            }
+            self?.announcer = nil
+        }
+    }
+
+    private func announceNow(_ text: String) {
         if settings.data.quietMode, isQuiet() { return }
         state.transcript = ""
         state.reply = text
@@ -896,6 +939,13 @@ final class TalkCoordinator {
         case .timer, .stopwatch, .media, .notes:
             onIsland?(tag)
         case .replace(let text):
+            if fieldAtPress?.cut == true {
+                // Only the start of the text was sent along: putting this in its place would lose the rest.
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+                show(message: "that text is too long to replace safely. the new version is on your clipboard")
+                return nil
+            }
             let onReplace = onReplace
             let pressApp = fieldAtPress?.pid ?? pressFrontApp
             Task { [weak self] in
@@ -965,6 +1015,9 @@ final class TalkCoordinator {
         if !state.bubbleVisible { bubble.show(near: overlay.buddyPoint) }
         overlay.clearAnnotations()
         turnFind = nil
+        turnWantsMark = false   // left over from before the lesson, it would hold back what's said
+        turnDrawings = 0
+        smartFailedNow = false
         let shot = try? await capturer.capture(readBrowserURL: settings.data.readBrowserURL)
         if Task.isCancelled { return }
         await ask(userText: note, shot: shot, inked: false)

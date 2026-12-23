@@ -550,3 +550,14 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 - Apps in the notch work over a full-screen app: the window is shown live there, and the mouse is handed to it while it's over the window. macOS shows its recording indicator meanwhile; nothing is saved or sent. It has its own switch.
 - Choose how apps come out of the notch: rapid, balanced or smooth, or make your own in the animation studio. Drag the curve or draw it, watch it play, try it on the real notch, and share it as a short code. Codes from Dropy work too. Animations are small files, so an AI or `Sidekick animation help` in a terminal can make them as well.
 - Apps in the notch open and close more smoothly. Moving the app's window no longer makes Sidekick wait, and Sidekick remembers the size each app really takes, so the outline doesn't jump at the end.
+- A full check of the app fixed a long list of problems:
+  - Tasks: a command that prints a lot, waits for an answer or starts something in the background no longer hangs the task. A cancelled task can't write into the next one. More commands that delete or send things ask first, and a long command can be read in full before you allow it. Files can't be saved outside the task's folder through a link. Searching Apple Notes finds notes again. Tables keep codes like "007" as they are.
+  - Connections: a tool server that quits is started again instead of using the processor or closing Sidekick, and two servers with the same tool name both work.
+  - Voice: when headphones disconnect while you talk, Sidekick says so and goes back to the Mac's microphone. Long corrections are no longer cut off, and a long text is never replaced when only its beginning was read. If the smart model is busy, the fast one answers.
+  - Dictation: "the trial period" and "10 mm" stay as you said them. Words removed from the dictionary stay removed.
+  - AI commands keep links and square brackets, and never replace your text with a cut-off answer.
+  - Chat: a reply no longer shows up in another chat when you switch while it's being written. Pictures from a browser can be pasted and dropped. A reply that was cut off says so.
+  - Routines and timers: "every day at 9am" and "every monday at 8:00" work, no minute is skipped, and timers and morning suggestions are right after the Mac slept.
+  - Notch: the low battery alert no longer misses its moment, the resize arrows don't stay behind, calendar events load without holding up the notch, and calls are noticed with headphones connected later.
+  - Shortcuts: closing settings while recording a shortcut no longer switches all of Sidekick's keys off.
+  - Your files: changes you make by hand to your memory files are kept, a notes page, saved keys or quick notes that can't be read are set aside instead of overwritten, a new skill never replaces one with the same name, and deleted skills and your buddies' files go to the Trash.

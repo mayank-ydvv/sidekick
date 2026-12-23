@@ -150,11 +150,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Runs the Siri / Shortcuts actions in-process (the note it saves is deleted again).
             let question = String(decoding: Array(q.utf8), as: UTF8.self)
             Task {
-                var ask = AskSidekickIntent()
+                let ask = AskSidekickIntent()
                 ask.question = question
                 do { _ = try await ask.perform(); print("INTENT ask ok: \(try await env.quickAnswer(question))") }
                 catch { print("INTENT ask failed: \(error)") }
-                var save = SaveSidekickNoteIntent()
+                let save = SaveSidekickNoteIntent()
                 save.text = "intent probe note, safe to delete"
                 save.title = nil
                 do {

@@ -20,13 +20,15 @@ enum TextCleaner {
             for (phrase, symbol) in spoken {
                 let parts = phrase.split(separator: " ").map(String.init)
                 if i + parts.count <= words.count,
-                   zip(parts, words[i..<(i + parts.count)]).allSatisfy({ $0 == bare($1) }) {
+                   zip(parts, words[i..<(i + parts.count)]).allSatisfy({ $0 == bare($1) }),
+                   !isOrdinary(phrase, before: i > 0 ? bare(words[i - 1]) : "",
+                               after: i + parts.count < words.count ? bare(words[i + parts.count]) : "") {
                     out.append(symbol)
                     i += parts.count
                     continue outer
                 }
             }
-            if !fillers.contains(bare(words[i])) { out.append(words[i]) }
+            if !isFiller(words[i], before: i > 0 ? words[i - 1] : "") { out.append(words[i]) }
             i += 1
         }
         words = out
@@ -50,6 +52,22 @@ enum TextCleaner {
         while text.contains(",,") { text = text.replacingOccurrences(of: ",,", with: ",") }
         if text.hasPrefix(",") { text.removeFirst() }
         return capitalizeSentences(text.trimmingCharacters(in: .whitespaces))
+    }
+
+    private static let articles: Set<String> = ["the", "a", "an", "each", "every", "my", "your", "his", "their", "our"]
+    private static let periods: Set<String> = ["trial", "time", "grace", "notice", "free", "long", "short", "same", "whole", "waiting", "brief"]
+
+    /// The words themselves are meant, not the sign: "the trial period ends", "a period of time", "a new line of shoes".
+    static func isOrdinary(_ phrase: String, before: String, after: String) -> Bool {
+        articles.contains(before) || after == "of" || (phrase == "period" && periods.contains(before))
+    }
+
+    /// "um", "uh"… but not "10 mm" or "the ER".
+    private static func isFiller(_ word: String, before: String) -> Bool {
+        guard fillers.contains(bare(word)) else { return false }
+        if bare(word) == "mm", before.last?.isNumber == true { return false }
+        let letters = word.filter(\.isLetter)
+        return !(letters.count == 2 && letters == letters.uppercased())
     }
 
     private static func tokenize(_ s: String) -> [String] {

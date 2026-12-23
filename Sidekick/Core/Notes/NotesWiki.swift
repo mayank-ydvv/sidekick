@@ -28,11 +28,15 @@ final class NotesWiki {
     /// Creates or appends to a topic page and links mentions of other topics. Returns the file.
     @discardableResult
     func save(topic: String, content: String, append: Bool = true) -> URL {
-        let file = url(for: topic)
+        var file = url(for: topic)
+        // A page that can't be read as text must not be replaced by the new part alone.
+        if append, FileManager.default.fileExists(atPath: file.path), (try? String(contentsOf: file, encoding: .utf8)) == nil {
+            file = url(for: topic + " 2")
+        }
         let linked = Self.autoLink(content, topics: topics.filter { $0.lowercased() != topic.lowercased() })
         var text: String
         if append, FileManager.default.fileExists(atPath: file.path) {
-            text = read(topic) + "\n\n" + linked
+            text = ((try? String(contentsOf: file, encoding: .utf8)) ?? "") + "\n\n" + linked
         } else {
             text = "# \(topic)\n\n" + linked
         }

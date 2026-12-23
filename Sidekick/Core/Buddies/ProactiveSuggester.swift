@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 
 /// OFF by default. Each morning (and optionally afternoon) a read-only headless agent looks at the last 48 h
@@ -14,24 +14,33 @@ final class ProactiveSuggester {
     private var openedToday = false
     private var delivered = false
     private var timer: Timer?
+    private var due = Date.distantFuture
     private let settings: AppSettings
-    var makeRunner: () -> AgentRunner = { fatalError("set makeRunner") }
+    var makeRunner: () -> AgentRunner = { preconditionFailure("set makeRunner") }
 
     static let morning = DateComponents(hour: 8, minute: 30)
     static let afternoon = DateComponents(hour: 14, minute: 0)
 
     init(settings: AppSettings) { self.settings = settings }
 
-    func start() { arm() }
+    func start() {
+        arm()
+        // Timers stand still while the Mac sleeps: look at the clock again when it wakes.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if self.due <= Date() { self.fire() } else { self.arm() }
+            }
+        }
+    }
 
     private func arm() {
         timer?.invalidate()
         let now = Date()
-        var times = [Calendar.current.nextDate(after: now, matching: Self.morning, matchingPolicy: .nextTime)]
-        if settings.data.afternoonSuggestions {
-            times.append(Calendar.current.nextDate(after: now, matching: Self.afternoon, matchingPolicy: .nextTime))
-        }
+        // Both times, whatever the switch says now: it's looked at when the time comes.
+        let times = [Self.morning, Self.afternoon].map { Calendar.current.nextDate(after: now, matching: $0, matchingPolicy: .nextTime) }
         guard let next = times.compactMap({ $0 }).min() else { return }
+        due = next
         timer = Timer.scheduledTimer(withTimeInterval: next.timeIntervalSinceNow, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.fire() }
         }
@@ -40,7 +49,8 @@ final class ProactiveSuggester {
 
     private func fire() {
         defer { arm() }
-        guard settings.data.proactiveSuggestions else { return }
+        guard settings.data.proactiveSuggestions,
+              settings.data.afternoonSuggestions || Calendar.current.component(.hour, from: due) < 12 else { return }
         // Close out the previous delivery for the back-off.
         if delivered {
             var b = backoff
@@ -63,6 +73,7 @@ final class ProactiveSuggester {
             Do not change anything. Reply ONLY with a JSON array: [{"title": "<6 words>", "task": "<full instruction>"}]
             """, headless: true, readOnly: true)
         }
+        runner.onFinished = nil
         let parsed = SuggestionParser.parse(text)
         if !parsed.isEmpty {
             cards = parsed

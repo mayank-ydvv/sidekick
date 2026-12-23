@@ -48,7 +48,11 @@ enum ActionIntent {
         let r = reply.lowercased().replacingOccurrences(of: "’", with: "'")
         if refusals.contains(where: { r.contains($0) }) { return false }
         guard promises.contains(where: { r.contains($0) }) || r.contains("ing ") else { return false }
-        return (doing[verb] ?? [verb]).contains { r.contains($0) }
+        // Matched from the start of a word: "good" isn't "go", "reset" isn't "set".
+        let words = " " + r.map { $0.isLetter || $0 == "'" ? String($0) : " " }.joined().split(separator: " ").joined(separator: " ") + " "
+        return (doing[verb] ?? [verb]).contains { d in
+            d.count <= 2 ? words.contains(" \(d) ") || words.contains(" \(d)ing ") : words.contains(" " + d)
+        }
     }
 
     static func needsAgent(user: String, reply: String) -> Bool {

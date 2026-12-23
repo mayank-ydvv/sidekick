@@ -28,8 +28,15 @@ final class MemoryStore {
     func setProfile(_ text: String) { profile = text; write(text, to: profileURL) }
     func setVolatile(_ text: String) { volatile = text; write(text, to: volatileURL) }
 
+    /// The files are the user's to edit too: pick up what they changed, or the next update would undo it.
+    func reload() {
+        if let p = try? String(contentsOf: profileURL, encoding: .utf8), p != profile { profile = p }
+        if let v = try? String(contentsOf: volatileURL, encoding: .utf8), v != volatile { volatile = v }
+    }
+
     /// Applies a model-produced diff to both files. O(lines).
     func apply(_ diff: MemoryDiff) {
+        reload()
         if !diff.profile.isEmpty { setProfile(MemoryDiff.applySectioned(diff.profile, to: profile)) }
         if !diff.volatile.isEmpty { setVolatile(MemoryDiff.apply(diff.volatile, to: volatile, stampDate: Date())) }
     }

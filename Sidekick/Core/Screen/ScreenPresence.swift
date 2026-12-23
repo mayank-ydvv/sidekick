@@ -54,7 +54,7 @@ enum FullscreenDetector {
         return { (fn(connection)?.takeRetainedValue() as? [[String: Any]]) ?? [] }
     }()
 
-    static let fullscreenSpaceType = 4
+    nonisolated static let fullscreenSpaceType = 4
 
     static func isFullscreen(on screen: NSScreen) -> Bool {
         guard let copySpaces,

@@ -147,10 +147,7 @@ struct NotchRootView: View {
     private func edge(horizontal: CGFloat, vertical: CGFloat) -> some View {
         Color.clear
             .contentShape(Rectangle())
-            .onHover { inside in
-                let c: NSCursor = horizontal != 0 && vertical != 0 ? .crosshair : horizontal != 0 ? .resizeLeftRight : .resizeUpDown
-                if inside { c.push() } else { NSCursor.pop() }
-            }
+            .modifier(HoverCursor(cursor: horizontal != 0 && vertical != 0 ? .crosshair : horizontal != 0 ? .resizeLeftRight : .resizeUpDown))
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { _ in
                     // Measure in screen coordinates from where the drag began: the panel itself moves while
@@ -165,6 +162,22 @@ struct NotchRootView: View {
                 .onEnded { _ in dragStart = nil; dragMouse = nil })
             .onTapGesture(count: 2) { controller.resetSize() }
             .help("drag to resize · double-click to reset")
+    }
+}
+
+/// Shows a cursor while the pointer is over the view, and takes it away when the view goes too (the notch closing
+/// under the pointer used to leave the resize arrows behind).
+private struct HoverCursor: ViewModifier {
+    let cursor: NSCursor
+    @State private var shown = false
+    func body(content: Content) -> some View {
+        content
+            .onHover { inside in
+                guard inside != shown else { return }
+                shown = inside
+                if inside { cursor.push() } else { NSCursor.pop() }
+            }
+            .onDisappear { if shown { shown = false; NSCursor.pop() } }
     }
 }
 

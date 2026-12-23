@@ -57,10 +57,12 @@ final class MCPManager {
             do {
                 try await withTimeout(45) { try await client.connect() }
                 let tools = await client.tools
+                guard clients[s.id] === client else { await client.disconnect(); return }   // removed or changed meanwhile
                 status[s.id] = .connected(tools.count)
             } catch {
-                status[s.id] = .failed(error.localizedDescription)
                 await client.disconnect()
+                guard clients[s.id] === client else { return }
+                status[s.id] = .failed(error.localizedDescription)
                 clients[s.id] = nil
             }
             await rebuildTools()
@@ -80,16 +82,36 @@ final class MCPManager {
         for c in clients.values { Task { await c.disconnect() } }
     }
 
+    /// JSON is only text, numbers, lists and dictionaries of those, which are all safe to hand around.
+    private static func sendable(_ json: [String: Any]) -> [String: any Sendable] {
+        func convert(_ v: Any) -> any Sendable {
+            switch v {
+            case let s as String: return s
+            case let n as NSNumber: return n
+            case let list as [Any]: return list.map(convert)
+            case let d as [String: Any]: return sendable(d)
+            default: return NSNull()
+            }
+        }
+        return json.mapValues(convert)
+    }
+
     private func rebuildTools() async {
         var out: [AgentTool] = []
         for s in servers {
             guard let client = clients[s.id] else { continue }
             for t in await client.tools {
                 let schema = (try? JSONSerialization.jsonObject(with: t.inputSchemaJSON) as? [String: Any]) ?? [:]
-                let sendable = schema.mapValues { $0 as! (any Sendable) }
+                let sendable = Self.sendable(schema)
                 let toolName = t.name
+                // Two servers (or two long names) can end up with the same name, and the ai refuses a list with doubles.
+                var name = MCPClient.toolName(server: s.name, tool: t.name), n = 2
+                while out.contains(where: { $0.name == name }) {
+                    name = String(MCPClient.toolName(server: s.name, tool: t.name).prefix(60)) + "_\(n)"
+                    n += 1
+                }
                 out.append(AgentTool(
-                    name: MCPClient.toolName(server: s.name, tool: t.name),
+                    name: name,
                     description: "[\(s.name)] " + String(t.description.prefix(400)),
                     parameters: sendable,
                     requiresConfirmation: { _, _ in !t.readOnly },

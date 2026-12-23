@@ -68,8 +68,13 @@ private struct AgentCardView: View {
             case .needsApproval(let what):
                 VStack(alignment: .leading, spacing: 6) {
                     Text("allow this?").font(.ui(.small, weight: .semibold))
-                    Text(what).font(.ui(.small, design: .monospaced)).padding(8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    // A long command scrolls: all of it can be read, and the buttons stay in view.
+                    ViewThatFits(in: .vertical) {
+                        approvalText(what)
+                        ScrollView { approvalText(what) }
+                    }
+                    .frame(maxHeight: 170)
+                    .fixedSize(horizontal: false, vertical: true)
                         .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.06)))
                     HStack {
                         Button("don't") { runner.approve(false) }
@@ -87,7 +92,12 @@ private struct AgentCardView: View {
                     }
                 }
             case .done(let summary), .failed(let summary):
-                Text(summary).font(.ui(.small)).fixedSize(horizontal: false, vertical: true)
+                ViewThatFits(in: .vertical) {
+                    Text(summary).font(.ui(.small)).fixedSize(horizontal: false, vertical: true)
+                    ScrollView { Text(summary).font(.ui(.small)).frame(maxWidth: .infinity, alignment: .leading) }
+                }
+                .frame(maxHeight: 200)
+                .fixedSize(horizontal: false, vertical: true)
             default:
                 EmptyView()
             }
@@ -111,6 +121,11 @@ private struct AgentCardView: View {
             }
         }
         .environment(\.colorScheme, .dark)
+    }
+
+    private func approvalText(_ what: String) -> some View {
+        Text(what).font(.ui(.small, design: .monospaced)).fixedSize(horizontal: false, vertical: true)
+            .padding(8).frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var header: some View {

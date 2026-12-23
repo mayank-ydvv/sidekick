@@ -15,10 +15,17 @@ final class QuietModeDetector {
         "com.hnc.Discord", "com.tinyspeck.slackmacgap", "com.skype.skype", "com.google.Chrome.app.kjgfgldnnfoeklkmfkjfagphfepbbdan",
     ]
 
-    private var listenerDevice = AudioDeviceID(0)
+    /// Microphones already being listened to (connecting headphones changes which one is used).
+    private var watched = Set<AudioDeviceID>()
 
     func start() {
         installMicListener()
+        var input = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice,
+                                               mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &input, DispatchQueue.main) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.installMicListener() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { MainActor.assumeIsolated { self?.evaluate() } }
+        }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.evaluate() }
         }
@@ -58,15 +65,12 @@ final class QuietModeDetector {
     }
 
     private func installMicListener() {
-        guard let dev = defaultInput() else { return }
-        listenerDevice = dev
+        guard let dev = defaultInput(), watched.insert(dev).inserted else { return }
         var addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceIsRunningSomewhere,
                                               mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         AudioObjectAddPropertyListenerBlock(dev, &addr, DispatchQueue.main) { [weak self] _, _ in
-            MainActor.assumeIsolated {
-                // Our own capture toggles this too; re-evaluate shortly after it settles.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.evaluate() }
-            }
+            // Our own capture toggles this too; re-evaluate shortly after it settles.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { MainActor.assumeIsolated { self?.evaluate() } }
         }
     }
 

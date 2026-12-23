@@ -75,6 +75,7 @@ enum BrowserTools {
             set index of window \(window) to 1
             activate
         end tell
+        return "ok"
         """
     }
 
@@ -103,8 +104,10 @@ enum BrowserTools {
         let l = norm(label), q = norm(query)
         guard !l.isEmpty, !q.isEmpty else { return 0 }
         if l == q { return 3 }
-        if l.hasPrefix(q) || q.hasPrefix(l) { return 2 }
-        if l.contains(q) || q.contains(l) { return 1 }
+        // The label's own words must all be in what was asked: a button called "x" isn't the "next" button.
+        let asked = " \(q) ", inLabel = " \(l) "
+        if inLabel.hasPrefix(asked) || asked.hasPrefix(inLabel) || (q.count >= 3 && l.hasPrefix(q)) { return 2 }
+        if asked.contains(inLabel) || inLabel.contains(asked) || (q.count >= 3 && l.contains(q)) { return 1 }
         return 0
     }
 
@@ -202,7 +205,9 @@ enum BrowserTools {
         run: { args, _ in
             guard let w = args["window"] as? Int, let t = args["tab"] as? Int,
                   let (b, _) = await MainActor.run(body: { pick(args["browser"] as? String) }) else { return .error("that browser isn't open") }
-            _ = await BrowserURL.run(switchScript(b, window: w, tab: t), timeout: 5)
+            guard await BrowserURL.run(switchScript(b, window: w, tab: t), timeout: 5) != nil else {
+                return .error("couldn't switch to window \(w) tab \(t) in \(b.name) — list the tabs again, they may have changed")
+            }
             return ToolResult(text: "switched \(b.name) to window \(w) tab \(t)")
         })
 
@@ -430,6 +435,8 @@ enum PageAX {
         if noTyping { return false }
         await MainActor.run { _ = app.activate() }
         try? await Task.sleep(nanoseconds: 250_000_000)
+        // Only type once the browser really is in front: "select all" and typing would hit another app otherwise.
+        guard await MainActor.run(body: { NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier }) else { return false }
         AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue)
         await ComputerUse.synthKey(0, .maskCommand)   // ⌘A: replace what's there
         await ComputerUse.synthType(value)

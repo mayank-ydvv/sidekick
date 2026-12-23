@@ -120,6 +120,9 @@ enum AICommands {
         return text
     }
 
+    /// The model stopped because it ran out of room, not because it was done.
+    static func wasCutOff(_ finishReason: String) -> Bool { ["length", "max_tokens"].contains(finishReason.lowercased()) }
+
     static func command(for chord: KeyChord, in commands: [AICommand]) -> AICommand? {
         commands.first { $0.enabled && $0.chord == chord && !$0.instruction.trimmingCharacters(in: .whitespaces).isEmpty }
     }
@@ -252,13 +255,15 @@ final class AICommandRunner {
         var full = ""
         var model: String?
         var u: TokenUsage?
+        var cutOff = false
         do {
             for try await chunk in gemini.stream(req) {
                 guard !Task.isCancelled else { return }
                 full += chunk.text
                 model = chunk.model ?? model
                 if let cu = chunk.usage { u = cu }
-                if c.output == .show { output = SentenceSplitter.stripTags(full) }
+                if let f = chunk.finishReason { cutOff = AICommands.wasCutOff(f) }
+                if c.output == .show { output = full }
             }
         } catch {
             guard !Task.isCancelled else { return }
@@ -269,15 +274,20 @@ final class AICommandRunner {
         }
         if let u { _ = usage.record(model: model ?? req.model, usage: u) }
         guard !Task.isCancelled else { return }
-        let stripped = SentenceSplitter.stripTags(full)
-        output = c.output == .replace ? AICommands.clean(stripped, input: plan.text) : stripped.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Square brackets stay: they're the user's own (links, code, "[draft]").
+        output = c.output == .replace ? AICommands.clean(full, input: plan.text) : full.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             phase = .failed("i got nothing back — try again?")
             isVisible = true
             onShowCard?()
             return
         }
-        if c.output == .replace, plan.autoReplace {
+        if cutOff {
+            // Never put half a text in place of the whole one.
+            note = "that was too long, so the answer stops early. try a shorter part"
+            isVisible = true
+            onShowCard?()
+        } else if c.output == .replace, plan.autoReplace {
             if await inserter.replaceSelection(expected: plan.text, with: output, pid: sourceApp?.processIdentifier ?? 0) {
                 phase = .idle
                 onHint?("done — ⌘Z to undo")

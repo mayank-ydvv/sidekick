@@ -119,7 +119,6 @@ private struct GeneralTab: View {
             Section("notch") {
                 Toggle("quick peek when hovering the notch", isOn: $s.data.peekOnHover)
                 Toggle("now playing, volume, brightness & Bluetooth", isOn: $s.data.islandMedia)
-                    .onChange(of: s.data.islandMedia) { _, on in on ? env.island.nowPlaying.start() : env.island.nowPlaying.stop() }
                 Toggle("volume & brightness keys show in the notch (instead of the system pop-up)", isOn: $s.data.islandKeys)
                 Toggle("timers, stopwatch & upcoming meetings", isOn: $s.data.islandTimers)
                 Toggle("charging, battery, calls, mic & camera, screen recording", isOn: $s.data.islandSystem)
@@ -574,7 +573,7 @@ private struct MemoryTab: View {
             Text("tip: say \"remember that…\" or \"forget that…\" anytime.").font(.caption).foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
-        .onAppear { profile = env.memory.profile; volatile = env.memory.volatile }
+        .onAppear { env.memory.reload(); profile = env.memory.profile; volatile = env.memory.volatile }
         .confirmationDialog("delete everything sidekick remembers about you?", isPresented: $confirm) {
             Button("delete memory", role: .destructive) { env.memory.deleteAll(); profile = ""; volatile = "" }
         }
@@ -588,7 +587,7 @@ private struct DeleteAllButton: View {
         Button("delete all data…", role: .destructive) { confirm = true }
             .confirmationDialog("delete all chats, memory, notes, snippets, dictionary, usage and your api keys?", isPresented: $confirm) {
                 Button("delete everything", role: .destructive) { env.deleteAllData() }
-            } message: { Text("this can't be undone.") }
+            } message: { Text("this can't be undone. files your buddies made and your skills go to the trash.") }
     }
 }
 

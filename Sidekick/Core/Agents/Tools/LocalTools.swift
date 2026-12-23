@@ -153,18 +153,14 @@ enum LocalTools {
             if level.count > 400 { break }
         }
         guard spotlight else { return nil }
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/mdfind")
-        p.arguments = ["-onlyin", NSHomeDirectory(), "kMDItemFSName == '\(name.replacingOccurrences(of: "'", with: ""))'c"]
-        let out = Pipe()
-        p.standardOutput = out
-        p.standardError = Pipe()
-        guard (try? p.run()) != nil else { return nil }
-        p.waitUntilExit()
-        let paths = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-            .split(separator: "\n").map(String.init).filter { !$0.contains("/Library/") }
+        guard let found = Subprocess.runAndWait("/usr/bin/mdfind", ["-onlyin", NSHomeDirectory(), "kMDItemFSName == '\(spotlightSafe(name))'c"],
+                                                timeout: 5) else { return nil }
+        let paths = found.text.split(separator: "\n").map(String.init).filter { !$0.contains("/Library/") }
         return paths.min { $0.count < $1.count }.map { URL(fileURLWithPath: $0) }
     }
+
+    /// A name inside a Spotlight query: no quotes, wildcards or backslashes of its own.
+    nonisolated static func spotlightSafe(_ s: String) -> String { s.filter { !"'\"*\\".contains($0) } }
 
     /// Web + well-known app deep links. Never file:, javascript:, or settings panes.
     static let allowedSchemes: Set<String> = ["http", "https", "spotify", "music", "maps", "slack", "notion", "figma", "zoommtg", "msteams", "mailto"]
@@ -189,15 +185,10 @@ enum LocalTools {
         if let hit = candidates.first(where: { base($0) == target })
             ?? candidates.first(where: { base($0).hasPrefix(target) })
             ?? candidates.first(where: { base($0).contains(target) }) { return hit }
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/mdfind")
-        p.arguments = ["kMDItemContentType == 'com.apple.application-bundle' && kMDItemDisplayName == '*\(target.replacingOccurrences(of: "'", with: ""))*'cd"]
-        let out = Pipe()
-        p.standardOutput = out
-        p.standardError = Pipe()
-        guard (try? p.run()) != nil else { return nil }
-        p.waitUntilExit()
-        let paths = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(separator: "\n")
+        // On the main thread: give up quickly rather than hold everything up.
+        guard let found = Subprocess.runAndWait("/usr/bin/mdfind", ["kMDItemContentType == 'com.apple.application-bundle' && kMDItemDisplayName == '*\(spotlightSafe(target))*'cd"],
+                                                timeout: 2) else { return nil }
+        let paths = found.text.split(separator: "\n")
         return paths.map(String.init).filter { !$0.contains("/Library/") }.min { $0.count < $1.count }.map { URL(fileURLWithPath: $0) }
     }
 }
@@ -211,19 +202,8 @@ enum ShellTool {
         requiresConfirmation: { _, _ in true },
         run: { args, ctx in
             guard let cmd = args["command"] as? String else { return .error("missing command") }
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-            p.arguments = ["-lc", cmd]
-            p.currentDirectoryURL = ctx.outputFolder
-            let out = Pipe()
-            p.standardOutput = out
-            p.standardError = out
-            try p.run()
-            let deadline = Date().addingTimeInterval(30)
-            while p.isRunning, Date() < deadline { try await Task.sleep(nanoseconds: 100_000_000) }
-            if p.isRunning { p.terminate(); return .error("timed out after 30 s") }
-            let data = out.fileHandleForReading.readDataToEndOfFile()
-            let text = String(decoding: data.prefix(20_000), as: UTF8.self)
-            return ToolResult(text: "exit \(p.terminationStatus)\n\(text)", isError: p.terminationStatus != 0)
+            let r = try await Subprocess.run("/bin/zsh", ["-lc", cmd], in: ctx.outputFolder, timeout: 30, limit: 20_000, withErrors: true)
+            if r.timedOut { return .error("timed out after 30 s" + (r.data.isEmpty ? "" : "; it had printed:\n" + r.text)) }
+            return ToolResult(text: "exit \(r.status)\n\(r.text)", isError: r.status != 0)
         })
 }

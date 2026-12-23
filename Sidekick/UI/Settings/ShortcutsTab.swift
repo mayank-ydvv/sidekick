@@ -44,6 +44,8 @@ struct ShortcutsTab: View {
         }
         .formStyle(.grouped)
         .onDisappear(perform: stopRecording)
+        // Closing the window doesn't remove this view, and recording keeps every Sidekick key switched off.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in stopRecording() }
     }
 
     private func row(_ role: HotkeyValidator.Role, _ caption: String, _ current: String) -> some View {
@@ -231,8 +233,9 @@ struct ShortcutsTab: View {
     }
 
     private func stopRecording() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
+        guard let monitor else { return }
+        NSEvent.removeMonitor(monitor)
+        self.monitor = nil
         recording = nil
         recordingCommand = nil
         held = []

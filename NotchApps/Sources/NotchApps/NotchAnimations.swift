@@ -17,7 +17,7 @@ public final class NotchAnimations: ObservableObject {
         let motion: NotchMorph.Motion?
     }
 
-    public static let standard = "balanced"
+    public nonisolated static let standard = "balanced"
 
     /// Your own animations.
     @Published public private(set) var mine: [Item] = []
