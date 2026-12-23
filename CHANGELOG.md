@@ -533,7 +533,7 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 - Each task step is logged and saved as it happens, and a task left running by quitting Sidekick is marked as interrupted.
 - Click the music card in the notch to go straight to what's playing: the app (Music, Spotify…), or, when it's playing in a browser, the exact tab, even in another window. Sidekick matches the song or video title against your tab titles, and falls back to a music or video site's tab (YouTube, Netflix, Spotify…). It used to need a double-click and only brought the browser forward.
 
-## Unreleased
+## 0.20.3 — Hears you, and marks what you ask
 - Hears the whole sentence with AirPods and other Bluetooth headphones. Their microphone needs a second or two to switch to call mode, which cut off the start of what you said and made everything sound worse. Sidekick now listens with the Mac's own microphone while they're connected (you still hear it in them, and music keeps its quality). There's a switch in settings → voice. With another microphone that switches while you're talking, Sidekick asks you to say it again instead of answering half a sentence.
 - Text on your screen helps it hear better, not only names, and naming several things that are on screen no longer makes it ignore the sentence.
 - "Mark where … is written", "circle …", "highlight …" and "underline …" draw on the screen right away, also for lists ("mark cart, total and help"). If a word was misheard, Sidekick marks the closest text and asks if that's the one, and if it can't find it, it tells you what it heard. It never just says "sure" without drawing anything.
