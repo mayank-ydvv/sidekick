@@ -1,6 +1,5 @@
 import CoreGraphics
 import Foundation
-import Vision
 
 /// Words Whisper should expect — names visible on screen ("Ravi Sharma" in a chat list), names from memory and
 /// the personal dictionary — passed as a short prompt so it spells them right instead of guessing ("ravisharma").
@@ -26,11 +25,7 @@ enum Vocabulary {
 
     /// Recognizes text in the screenshot (accurate mode; runs while the user is still speaking) and keeps name-like phrases: 1–3 capitalized words.
     static func fromScreen(_ image: CGImage, limit: Int = 40) -> [String] {
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = false
-        try? VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
-        let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+        let lines = ScreenText.recognize(image).compactMap { $0.topCandidates(1).first?.string }
         return names(in: lines, limit: limit)
     }
 

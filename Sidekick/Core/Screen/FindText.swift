@@ -14,14 +14,27 @@ struct ScreenTextLine: @unchecked Sendable {
 enum ScreenText {
     /// Reads all text on the screenshot (accurate mode; runs while the user is still talking).
     static func read(_ image: CGImage) -> [ScreenTextLine] {
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = false
-        try? VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
-        return (request.results ?? []).compactMap { obs in
+        recognize(image).compactMap { obs in
             guard let c = obs.topCandidates(1).first else { return nil }
             return ScreenTextLine(text: c.string, box: topLeft(obs.boundingBox), candidate: c)
         }
+    }
+
+    /// The first read after an update can fail while macOS prepares its text model: try again, then settle for the
+    /// quick reader rather than acting as if the screen were empty.
+    static func recognize(_ image: CGImage) -> [VNRecognizedTextObservation] {
+        for level in [VNRequestTextRecognitionLevel.accurate, .accurate, .fast] {
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = level
+            request.usesLanguageCorrection = false
+            do {
+                try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+                return request.results ?? []
+            } catch {
+                Log.app.error("reading the screen failed (\(level == .fast ? "quick" : "accurate", privacy: .public)): \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        return []
     }
 
     /// Vision boxes are bottom-left origin.
