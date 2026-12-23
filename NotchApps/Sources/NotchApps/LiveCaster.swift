@@ -134,7 +134,7 @@ final class SoftCursor {
     private let panel: NSPanel
     private let imageView = NSImageView()
     private var lastImageCheck = Date.distantPast
-    private var imageBytes = 0
+    private var picture: Data?
     private var hotSpot = CGPoint(x: 5, y: 5)
 
     init() {
@@ -178,9 +178,10 @@ final class SoftCursor {
         let selector = NSSelectorFromString("currentSystemCursor")
         guard (NSCursor.self as AnyObject).responds(to: selector),
               let cursor = (NSCursor.self as AnyObject).perform(selector)?.takeUnretainedValue() as? NSCursor else { return }
-        let bytes = cursor.image.tiffRepresentation?.count ?? 0
-        guard bytes != imageBytes else { return }
-        imageBytes = bytes
+        // Compared by content: the pointing, open and closed hands are all the same size.
+        guard let picture = cursor.image.tiffRepresentation,
+              picture != self.picture || cursor.hotSpot != hotSpot else { return }
+        self.picture = picture
         setImage(cursor)
     }
 

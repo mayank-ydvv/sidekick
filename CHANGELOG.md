@@ -562,3 +562,4 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
   - Apps in the notch: when an app stops answering while its window is moving back, Sidekick now finishes the move once it answers. The animation studio stops playing when you close it, and opens where you left it.
   - Shortcuts: closing settings while recording a shortcut no longer switches all of Sidekick's keys off.
   - Your files: changes you make by hand to your memory files are kept, a notes page, saved keys or quick notes that can't be read are set aside instead of overwritten, a new skill never replaces one with the same name, and deleted skills and your buddies' files go to the Trash.
+- Over a full-screen app, the cursor in the notch now changes between the pointing, open and closed hand.
