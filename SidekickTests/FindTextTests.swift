@@ -102,3 +102,70 @@ final class FindTextOCRTests: XCTestCase {
         XCTAssertGreaterThan(help.minY, 0.8)
     }
 }
+
+/// "mark where … is written": always understood, and never answered with nothing drawn.
+final class MarkRequestTests: XCTestCase {
+    private func line(_ t: String, _ y: CGFloat) -> ScreenTextLine {
+        ScreenTextLine(text: t, box: CGRect(x: 0.1, y: y, width: 0.3, height: 0.02), candidate: nil)
+    }
+
+    func testMarkQueries() {
+        XCTAssertEqual(FindText.query("Mark where release notes are written."), "release notes")
+        // "written" is often misheard; the verb at the end doesn't matter when asked to mark.
+        XCTAssertEqual(FindText.query("Mark where the release notes are registered."), "release notes")
+        XCTAssertEqual(FindText.query("Hey Sidekick, can you mark all the places where total is returned"), "total")
+        XCTAssertEqual(FindText.query("underline the word invoice"), "invoice")
+        XCTAssertEqual(FindText.query("mark checkout on the screen"), "checkout")
+        XCTAssertEqual(FindText.query("mark where cart, total, and help are written, please"), "cart and total and help")
+        XCTAssertEqual(FindText.query("where are release notes written"), "release notes")
+        XCTAssertEqual(FindText.query("show me where the totals are"), "totals")
+    }
+
+    func testMarkingThatIsntAboutTextOnScreen() {
+        XCTAssertNil(FindText.query("mark this email as read"))
+        XCTAssertNil(FindText.query("mark the first task done"))
+        XCTAssertNil(FindText.query("mark it"))
+        XCTAssertFalse(FindText.isMarkRequest("what's on the market today"))
+        XCTAssertFalse(FindText.isMarkRequest("did mark reply"))
+        XCTAssertTrue(FindText.isMarkRequest("Sidekick, please circle the total"))
+    }
+
+    func testMarksEveryPartOfAList() {
+        let lines = [line("Cart", 0.1), line("Order total", 0.3), line("Help", 0.9)]
+        XCTAssertEqual(FindText.locate("cart and help", in: lines).boxes.count, 2)
+        let some = FindText.locate("cart and refund", in: lines)
+        XCTAssertEqual(some.missing, ["refund"])
+        XCTAssertEqual(some.boxes.count, 1)
+        // A name with "and" in it is one thing, not two.
+        let whole = FindText.locate("terms and conditions", in: [line("Terms and conditions", 0.5), line("Terms", 0.7)])
+        XCTAssertEqual(whole.boxes.count, 1)
+        XCTAssertEqual(whole.boxes.first?.minY ?? 0, 0.5, accuracy: 0.001)
+    }
+
+    func testClosestTextWhenPartWasMisheard() {
+        let lines = [line("Budget plan", 0.1), line("Read me: release notes", 0.4), line("Settings", 0.8)]
+        // Heard "green and release notes".
+        let near = FindText.closest("green and release notes", in: lines)
+        XCTAssertEqual(near?.text, "release notes")
+        XCTAssertEqual(near?.box.minY ?? 0, 0.4, accuracy: 0.001)
+        XCTAssertGreaterThan(near?.share ?? 0, 0.6, "one word off: no need to ask the AI")
+        // The AI sees the likely lines first, even on a busy screen.
+        let busy = (0..<80).map { line("Row number \($0)", 0.2) } + [line("Release notes", 0.9)]
+        XCTAssertTrue(FindText.list(busy, near: "green and release notes").hasPrefix("910,"))
+        XCTAssertNil(FindText.closest("paper boats", in: lines), "nothing in common: don't guess")
+        XCTAssertNil(FindText.closest("budget holiday flights", in: lines), "one shared word isn't enough")
+    }
+
+    func testTagsTheAIMightUseForMarking() {
+        XCTAssertEqual(TagParser.parse(#"MARK y=100 x=200 label="a""#), .circle(y: 100, x: 200, r: nil, label: "a"))
+        XCTAssertEqual(TagParser.parse("CIRCLE y1=1 x1=2 y2=3 x2=4"), .highlight(y1: 1, x1: 2, y2: 3, x2: 4, label: nil))
+        XCTAssertEqual(TagParser.parse("HIGHLIGHT y=5 x=6"), .circle(y: 5, x: 6, r: nil, label: nil))
+        var p = TagParser()
+        _ = p.push("Sure. [SCRIBBLE y=1 x=2]")
+        XCTAssertEqual(p.dropped, ["SCRIBBLE"])
+    }
+
+    func testMarkRequestsKeepTheScreenshot() {
+        XCTAssertTrue(ScreenIntent.voiceNeedsScreen("mark the totals", inked: false, teaching: false, previousUsedScreen: false))
+    }
+}

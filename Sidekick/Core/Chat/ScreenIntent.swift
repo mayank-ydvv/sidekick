@@ -30,7 +30,7 @@ enum ScreenIntent {
     /// questions ("how are you", "capital of Japan") go without it. Anything that could be about the screen keeps it.
     static let voicePhrases = [
         "how do i", "how can i", "how to", "where is", "where's", "where do", "where can", "which button", "what button",
-        "click", "tap", "point", "show me", "find the", "teach", "walk me", "help me with", "what does", "what do i",
+        "click", "tap", "point", " mark ", "circle", "highlight", "underline", "show me", "find the", "teach", "walk me", "help me with", "what does", "what do i",
         "what's that", "whats that", "that one", "here", "this", "these", "those", "it say", "read it", "wrote", "written",
         "typed", "my text", "my message", "my email", "reply", "respond", "error", "bug", "code", "file", "folder",
         "window", "app", "page", "site", "tab", "button", "menu", "setting", "icon", "picture", "image", "photo", "video",

@@ -525,6 +525,70 @@ enum TypeProbe {
     }
 }
 
+/// `Sidekick -markProbe a.wav,b.wav`: runs spoken requests through whole voice turns about a made-up page (nothing from
+/// the real screen is used) and prints what was heard, the answer and how many marks were drawn.
+@MainActor
+enum MarkProbe {
+    private static let page = ["Weekly planner", "Release notes", "Order total", "Small box $4", "Medium box $9",
+                               "Large box $25", "Contact support", "Team calendar"]
+
+    @inline(never)
+    static func run(env: AppEnvironment, files: [String]) async {
+        guard let screen = NSScreen.screens.first else { exit(1) }
+        let w = 1440, h = Int(1440 * screen.frame.height / screen.frame.width)
+        let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setFillColor(.white)
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        for (i, t) in page.enumerated() {
+            (t as NSString).draw(at: NSPoint(x: 120 + (i % 2) * 640, y: h - 140 - i * 90),
+                                 withAttributes: [.font: NSFont.systemFont(ofSize: 26), .foregroundColor: NSColor.black])
+        }
+        let image = ctx.makeImage()!
+        var shot = ScreenContext(jpeg: NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [:])!, image: image,
+                                 mapper: CoordinateMapper(displayFrame: screen.frame, imageSize: CGSize(width: w, height: h)), mouse: .zero)
+        shot.text = ScreenText.read(image)
+        shot.vocabulary = Vocabulary.names(in: shot.text.map(\.text))
+        env.coordinator.overlay.start()
+        for f in files {
+            guard let clip = STTProbe.load(f) else { print("MARK \(f): can't read"); continue }
+            let t0 = ProcessInfo.processInfo.systemUptime
+            await env.coordinator.turnForProbe(clip, shot: shot)
+            let took = Int((ProcessInfo.processInfo.systemUptime - t0) * 1000)
+            try? await Task.sleep(nanoseconds: 1_700_000_000)   // the cursor flies over first
+            let marks = env.coordinator.overlay.stickyLayerCount
+            print("MARK \((f as NSString).lastPathComponent): heard \"\(env.state.transcript)\" → marks \(marks), \"\(env.state.reply)\", \(took)ms")
+            fflush(stdout)
+        }
+        exit(0)
+    }
+}
+
+/// `Sidekick -micProbe YES`: listens for 2 s the way holding the talk key does and prints which microphone was used
+/// and how much sound arrived. The audio itself is thrown away.
+@MainActor
+enum MicProbe {
+    @inline(never)
+    static func run(env: AppEnvironment) async {
+        let mic = AudioCapture()
+        mic.useMacMic = { [settings = env.settings] in MainActor.assumeIsolated { settings.data.useMacMic } }
+        let before = InputDevices.describe(InputDevices.defaultInput().flatMap(InputDevices.transport))
+        let using = InputDevices.describe((InputDevices.preferred(useMacMic: env.settings.data.useMacMic) ?? InputDevices.defaultInput()).flatMap(InputDevices.transport))
+        let t0 = ProcessInfo.processInfo.systemUptime
+        do { try mic.start() } catch { print("MIC start failed: \(error.localizedDescription)"); exit(1) }
+        let opened = Int((ProcessInfo.processInfo.systemUptime - t0) * 1000)
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        let early = mic.peek().count / 16
+        try? await Task.sleep(nanoseconds: 1_700_000_000)
+        let samples = mic.stop()
+        let live = samples.filter { $0 != 0 }.count
+        print("MIC system=\(before) using=\(using) opened=\(opened)ms held=\(Int(mic.lastHeld * 1000))ms got=\(samples.count / 16)ms after300ms=\(early)ms live=\(live * 100 / max(1, samples.count))% missedStart=\(mic.lastMissedStart)")
+        fflush(stdout)
+        exit(0)
+    }
+}
+
 /// `Sidekick -ocrProbe YES`: screenshot + on-screen names (the Whisper hints), with timings.
 @MainActor
 enum OCRProbe {

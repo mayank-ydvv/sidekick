@@ -34,8 +34,12 @@ enum FindText {
     /// The text to look for, if this is a "where is X (written)" question.
     static func query(_ transcript: String) -> String? {
         var t = transcript.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        t = t.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: CharacterSet(charactersIn: ".?!;: "))
-        for polite in ["hey sidekick ", "sidekick ", "can you tell me ", "can you show me ", "could you show me ", "please ", "tell me "] where t.hasPrefix(polite) {
+        t = t.trimmingCharacters(in: CharacterSet(charactersIn: ".?!;:, "))
+        t = t.replacingOccurrences(of: "sidekick,", with: "sidekick").replacingOccurrences(of: ", please", with: " please")
+        // "mark a, b and c": keep the list. Anywhere else commas are just pauses.
+        let isList = isMarkRequest(t)
+        t = t.replacingOccurrences(of: ", and ", with: " and ").replacingOccurrences(of: ",", with: isList ? " and" : "")
+        for polite in ["hey sidekick ", "sidekick ", "can you tell me ", "can you show me ", "could you show me ", "can you ", "could you ", "please ", "tell me "] where t.hasPrefix(polite) {
             t.removeFirst(polite.count)
         }
         if t.hasSuffix(" please") { t.removeLast(7) }
@@ -44,9 +48,18 @@ enum FindText {
             #"^(?:find|locate|show me|point (?:to|at)) (?:the (?:word|text) )(.+?)(?: on (?:the|my|this) (?:screen|page))?$"#,
             #"^(?:find|locate|show me|point (?:to|at)) (.+?) on (?:the|my|this) (?:screen|page)$"#,
             #"^(?:show me |tell me )?where (.+?) is(?: written)?(?: on (?:the|my|this) (?:screen|page))?$"#,
-            #"^(?:circle|highlight) (?:the (?:word|text) )?(.+?)$"#,
+            #"^(?:(?:find|locate|show me|tell me) )?where (.+?) are(?: (?:written|shown|listed|mentioned|displayed))?(?: on (?:the|my|this) (?:screen|page))?$"#,
         ]
-        for p in patterns {
+        // Told to mark something: whatever verb ends the sentence is "written" (often misheard: "returned", "registered").
+        let markPatterns = [
+            #"^\#(markVerb) (?:me |out )?(?:(?:all )?(?:the )?(?:places?|spots?) |everywhere )?(?:where|wherever) (?:it says |does it say )?(.+?)(?: (?:is|are|was|were)(?: \w+)?)?(?: on (?:the|my|this) (?:screen|page))?$"#,
+            #"^\#(markVerb) (?:out )?(?:the (?:words?|text) )?(.+?)(?: on (?:the|my|this) (?:screen|page))?$"#,
+        ]
+        // "mark it as read", "mark the task done" are things to do, not text to find.
+        if t.hasPrefix("mark "), t.contains(" as ") || [" read", " unread", " done", " complete", " completed", " important"].contains(where: t.hasSuffix) {
+            return nil
+        }
+        for p in isMarkRequest(t) ? markPatterns : patterns {
             guard let re = try? NSRegularExpression(pattern: p),
                   let m = re.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)),
                   let r = Range(m.range(at: 1), in: t) else { continue }
@@ -59,10 +72,76 @@ enum FindText {
             // Pronouns and whole-screen questions aren't text to find.
             let skip: Set<String> = ["it", "this", "that", "they", "i", "me", "you", "he", "she", "we", "us", "him", "her", "them",
                                      "here", "there", "what", "who", "my mouse", "the cursor", "my cursor", "everything"]
-            guard q.count >= 3, q.count <= 60, !skip.contains(q), q.split(separator: " ").count <= 6 else { return nil }
+            guard q.count >= 3, q.count <= 80, !skip.contains(q), q.split(separator: " ").count <= (isList ? 12 : 6) else { return nil }
             return q
         }
         return nil
+    }
+
+    private static let markVerb = "(?:mark|circle|highlight|underline)"
+
+    /// The user asked for something to be drawn on the screen ("mark where … is written", "circle the total").
+    static func isMarkRequest(_ transcript: String) -> Bool {
+        transcript.range(of: #"^\W*(?:(?:hey|hi|ok|okay|so|and|now|please|sidekick|can you|could you|just)\W+)*\#(markVerb)\s+\S"#,
+                         options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    struct Located { var boxes: [CGRect]; var missing: [String] }
+
+    /// Finds everything asked for: the whole phrase, or else each part of a list ("a, b and c").
+    static func locate(_ query: String, in lines: [ScreenTextLine]) -> Located {
+        let whole = find(query, in: lines)
+        if !whole.isEmpty { return Located(boxes: whole, missing: []) }
+        let parts = query.components(separatedBy: " and ").map { part -> String in
+            var p = part.trimmingCharacters(in: .whitespaces)
+            for lead in ["where ", "the ", "a "] where p.hasPrefix(lead) { p.removeFirst(lead.count) }
+            return p
+        }.filter { $0.count >= 3 }
+        guard parts.count > 1 else { return Located(boxes: [], missing: [query]) }
+        var out = Located(boxes: [], missing: [])
+        for p in parts {
+            let hits = find(p, in: lines, limit: 2)
+            if hits.isEmpty { out.missing.append(p) }
+            out.boxes += hits.filter { !out.boxes.contains($0) }
+        }
+        return out
+    }
+
+    /// The line that shares the most words with a phrase that isn't on screen as heard (speech-to-text got part of it
+    /// wrong). Needs at least two of its words, and half of them, so it never marks something unrelated.
+    static func closest(_ query: String, in lines: [ScreenTextLine]) -> (box: CGRect, text: String, share: Double)? {
+        let small: Set<String> = ["and", "the", "of", "a", "an", "to", "for", "in", "on", "is", "are", "with", "or", "at", "by"]
+        let wanted = norm(query).split(separator: " ").map(String.init).filter { !small.contains($0) }
+        guard wanted.count >= 2 else { return nil }
+        var best: (score: Double, box: CGRect, text: String, share: Double)?
+        for line in lines {
+            let words = norm(line.text).split(separator: " ").map(String.init)
+            var matched: [Int] = []
+            for w in wanted {
+                let slip = w.count >= 8 ? 2 : w.count >= 5 ? 1 : 0
+                if let i = words.indices.first(where: { !matched.contains($0) && distance(words[$0], w) <= slip }) { matched.append(i) }
+            }
+            guard matched.count >= 2, matched.count * 2 >= wanted.count, let a = matched.min(), let b = matched.max() else { continue }
+            let score = Double(matched.count) + 1 / Double(words.count + 1)
+            if score > best?.score ?? 0 {
+                let box = subBox(line, fromWord: words[a], toWord: words[b]) ?? line.box
+                best = (score, box, words[a...b].joined(separator: " "), Double(matched.count) / Double(wanted.count))
+            }
+        }
+        return best.map { ($0.box, $0.text, $0.share) }
+    }
+
+    /// What's written on the screen and where, for the AI (it can tell which one was meant when a word was misheard).
+    /// Lines that share a word with what was heard come first, so a busy screen doesn't push them out.
+    static func list(_ lines: [ScreenTextLine], near query: String, limit: Int = 45) -> String {
+        let wanted = norm(query).split(separator: " ").map(String.init).filter { $0.count >= 4 }
+        func shares(_ l: ScreenTextLine) -> Bool {
+            norm(l.text).split(separator: " ").contains { w in wanted.contains { distance(String(w), $0) <= 1 } }
+        }
+        let usable = lines.filter { $0.text.count >= 3 }
+        return (usable.filter(shares) + usable.filter { !shares($0) }).prefix(limit).map {
+            "\(Int($0.box.midY * 1000)),\(Int($0.box.midX * 1000)) \($0.text.prefix(48))"
+        }.joined(separator: "\n")
     }
 
     struct Hit: Equatable { var box: CGRect; var score: Int }

@@ -42,6 +42,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { await HealthProbe.run(env: env) }
             return
         }
+        if let files = LaunchFlags.string("markProbe") {
+            Task { await MarkProbe.run(env: env, files: files.split(separator: ",").map(String.init)) }
+            return
+        }
+        if LaunchFlags.bool("micProbe") {
+            Task { await MicProbe.run(env: env) }
+            return
+        }
         if LaunchFlags.bool("ocrProbe") {
             Task { await OCRProbe.run(env: env) }
             return

@@ -79,6 +79,13 @@ final class TalkCoordinator {
     private var inkArea: String?
     /// This turn's "where is X" text and everything read off the screen, for snapping AI circles onto it.
     private var turnFind: (query: String, lines: [ScreenTextLine])?
+    /// "mark …" / "circle …": the turn isn't done until something is drawn or we say it wasn't found.
+    private var turnWantsMark = false
+    private var turnDrawings = 0
+    /// What was found of a list ("a and b") when some of it wasn't.
+    private var turnFound = FindText.Located(boxes: [], missing: [])
+    /// Probe only: stands in for the real screen.
+    private var probeImage: CGImage?
 
     // Timing marks (systemUptime seconds)
     private var tArmed: TimeInterval = 0
@@ -297,7 +304,7 @@ final class TalkCoordinator {
     /// The Whisper hint list for this turn: names on screen (read while the user spoke) + memory + dictionary.
     /// Waits at most 0.3 s for the screenshot so short questions don't get slower.
     private func listeningPrompt(_ capture: Task<ScreenContext?, Never>?) async -> String? {
-        var screen: [String] = []
+        var screen: [String] = [], phrases: [String] = []
         if let capture {
             let shot = await withTaskGroup(of: ScreenContext??.self) { g in
                 g.addTask { await capture.value }
@@ -346,6 +353,16 @@ final class TalkCoordinator {
         let raw = (try? await transcribeUtterance(trimmed, prompt: hint)) ?? "(error)"
         let text = Self.cleanTranscript(raw)
         return "trimmed to \(secs) · whisper=\"\(raw)\" · cleaned=\"\(text)\"" + (text.count >= 2 ? "" : " → DIDN'T CATCH")
+    }
+
+    /// Probe only: a whole voice turn about a made-up screen, without speaking or saving it.
+    func turnForProbe(_ samples: [Float], shot: ScreenContext) async {
+        probeImage = shot.image
+        silenced = true
+        onTurnFinished = nil
+        overlay.clearAnnotations()
+        state.reply = ""
+        await run(samples: samples, capture: Task { shot })
     }
 
     private func run(samples: [Float], capture: Task<ScreenContext?, Never>?) async {
@@ -444,26 +461,45 @@ final class TalkCoordinator {
 
         // "where is checkout written?": find it with OCR and circle it right away (no AI round trip).
         turnFind = nil
+        turnDrawings = 0
+        turnWantsMark = false
+        turnFound = .init(boxes: [], missing: [])
         if !waitingForAnswer, let query = FindText.query(text), let shot = await capture?.value, !Task.isCancelled {
+            turnWantsMark = FindText.isMarkRequest(text)
             var lines = shot.text
-            var hits = FindText.find(query, in: lines)
-            if hits.isEmpty {
+            var found = FindText.locate(query, in: lines)
+            if !found.missing.isEmpty {
                 // Small text (a thumbnail, a sidebar) can be unreadable in the shrunk screenshot: read it at full size.
                 let t0 = now
-                if let full = try? await capturer.captureForReading(), !Task.isCancelled {
+                let image: CGImage? = if let probeImage { probeImage } else { try? await capturer.captureForReading() }
+                if let full = image, !Task.isCancelled {
                     lines = await Task.detached(priority: .userInitiated) { ScreenText.read(full) }.value
-                    hits = FindText.find(query, in: lines)
+                    found = FindText.locate(query, in: lines)
                 }
                 state.timings["full-size read"] = Int((now - t0) * 1000)
             }
             // If the AI ends up answering, its circles snap onto this text.
             turnFind = (query, lines)
-            if let first = hits.first {
-                Log.app.notice("found on screen: \(hits.count) match(es)")
+            turnFound = found
+            let hits = found.boxes
+            Log.app.notice("find on screen: \(lines.count) lines read, \(hits.count) match(es), \(found.missing.count) part(s) missing, mark=\(self.turnWantsMark)")
+            if found.missing.isEmpty, let first = hits.first {
                 overlay.clearAnnotations()
                 overlay.circle(FindText.screenRect(first, mapper: shot.mapper), label: nil)
                 for extra in hits.dropFirst() { overlay.circle(FindText.screenRect(extra, mapper: shot.mapper), label: nil, traced: false) }
                 let reply = hits.count == 1 ? "here it is" : "found it in \(hits.count) places"
+                state.reply = reply
+                state.timings["found on screen"] = 1
+                inkStrokes = []
+                speak(reply)
+                finishTurn()
+                return
+            }
+            // Only a word was misheard: mark the match right away instead of waiting for the AI.
+            if turnWantsMark, hits.isEmpty, let near = FindText.closest(query, in: lines), near.share > 0.6 {
+                overlay.clearAnnotations()
+                overlay.circle(FindText.screenRect(near.box, mapper: shot.mapper), label: nil)
+                let reply = "the closest I can find is \"\(near.text)\". is that the one?"
                 state.reply = reply
                 state.timings["found on screen"] = 1
                 inkStrokes = []
@@ -507,6 +543,10 @@ final class TalkCoordinator {
             let area = inkArea.map { " around \($0) on the 0–1000 screenshot scale" } ?? ""
             prompt += "\n(The user circled or marked something on the screen; it's drawn in red on the screenshot\(area). Their question is about what's inside the mark: look closely at it and answer about that.)"
         }
+        if turnWantsMark, let find = turnFind {
+            // Give the AI the words on screen, so it can work out which ones were meant when some were misheard.
+            prompt += "\n(They want this marked on the screen now. Draw one [CIRCLE y=.. x=.. label=\"exact text\"] for each place — saying you'll do it draws nothing. Speech recognition may have garbled the name, so pick the text below that sounds closest. If nothing fits, say you can't find it.\nText on screen, as y,x text:\n\(FindText.list(find.lines, near: find.query)))"
+        }
         if teaching.isActive, let step = teaching.stepLabel { prompt += "\n(We're in a step-by-step lesson, currently on \(step).)" }
         if let f = fieldAtPress {
             prompt += f.selected.isEmpty
@@ -515,7 +555,7 @@ final class TalkCoordinator {
         }
 
         // The screenshot only goes along when the question could be about the screen (it adds 1–2.5 s).
-        let attachShot = ScreenIntent.voiceNeedsScreen(userText, inked: inked, teaching: teaching.isActive,
+        let attachShot = turnWantsMark || ScreenIntent.voiceNeedsScreen(userText, inked: inked, teaching: teaching.isActive,
                                                        previousUsedScreen: lastTurnUsedScreen)
         lastTurnUsedScreen = attachShot
         if !attachShot { state.timings["screenshot skipped"] = 1 }
@@ -551,6 +591,7 @@ final class TalkCoordinator {
         var escalate = false
         var annotationTasks: [Task<Void, Never>] = []
         var tookAction = false
+        var heldSpeech: [String] = []
         streaming = true
         defer { streaming = false }
         // Fast model: race the cheap model if it hasn't started answering within 1.5 s (Gemini is often overloaded);
@@ -586,7 +627,8 @@ final class TalkCoordinator {
                                 firstSpeak = false
                                 state.timings["release→first chunk to tts"] = Int((now - tReleased) * 1000)
                             }
-                            speak(s)
+                            // "Sure thing" waits until something is really marked.
+                            if turnWantsMark { heldSpeech.append(s) } else { speak(s) }
                         }
                     case .tag(.escalate) where !smart:
                         escalate = true
@@ -655,7 +697,9 @@ final class TalkCoordinator {
             return await ask(userText: userText, shot: shot, inked: inked, tier: .smart)
         }
 
-        if let rest = splitter.finish() { speak(rest) }
+        if let rest = splitter.finish() { heldSpeech.append(rest) }
+        let markFailed = turnWantsMark && turnFind != nil && turnDrawings == 0 && !tookAction
+        if !markFailed { heldSpeech.forEach { speak($0) } }
         if usage.meter.status() == .warning { Log.ai.info("daily budget at 80%") }
 
         // Safety nets for a forgotten [AGENT] tag: the reply promised to do something, or the user said yes to an
@@ -668,6 +712,23 @@ final class TalkCoordinator {
             Log.ai.notice("user accepted an offer without [AGENT]; starting the task")
             let ask = history.last?.user ?? ""
             _ = handle(.agent(task: "Do what Sidekick offered: \"\(offer)\" (the user had asked: \"\(ask)\", and said \"\(userText)\")"), screen: shot)
+        }
+
+        if !tags.dropped.isEmpty { Log.ai.error("dropped tag(s) the app couldn't read: \(tags.dropped.joined(separator: ", "), privacy: .public)") }
+        // Asked to mark something but nothing was drawn: mark the closest text, or say it wasn't found. Never just "sure".
+        if markFailed, let find = turnFind {
+            if !turnFound.boxes.isEmpty, let mapper = shot?.mapper {
+                for (i, box) in turnFound.boxes.enumerated() { overlay.circle(FindText.screenRect(box, mapper: mapper), label: nil, traced: i == 0) }
+                full = "marked what I found, but I can't see \(turnFound.missing.map { "\"\($0)\"" }.joined(separator: " or "))."
+            } else if let near = FindText.closest(find.query, in: find.lines), let mapper = shot?.mapper {
+                overlay.circle(FindText.screenRect(near.box, mapper: mapper), label: nil)
+                full = "the closest I can find is \"\(near.text)\". is that the one?"
+            } else {
+                full = "I heard \"\(find.query)\", but I can't find that on your screen. say it once more?"
+            }
+            Log.app.notice("the ai drew nothing for a mark request; used the fallback")
+            state.reply = full
+            speak(full)
         }
 
         let turn = ConversationTurn(user: userText, assistant: full)
@@ -786,6 +847,7 @@ final class TalkCoordinator {
         switch tag {
         case .point, .circle, .arrow, .highlight:
             guard let mapper = screen?.mapper else { return nil }
+            turnDrawings += 1
             // "where is X": put the circle exactly on the words OCR found nearest the AI's spot.
             if let find = turnFind, !teaching.isActive {
                 var spot: (y: Double, x: Double, label: String?)?

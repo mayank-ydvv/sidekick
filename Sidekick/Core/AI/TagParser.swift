@@ -37,6 +37,8 @@ struct TagParser {
     private var inQuote = false
     private var escaped = false
     private var buffer = ""
+    /// Names of tags that couldn't be understood (for the log).
+    private(set) var dropped: [String] = []
 
     init() {}
 
@@ -70,6 +72,8 @@ struct TagParser {
                 if let tag = Self.parse(buffer) {
                     flushText()
                     events.append(.tag(tag))
+                } else {
+                    dropped.append(String(buffer.prefix(while: { $0.isLetter || $0 == "_" }).prefix(20)))
                 }
                 buffer = ""
             } else if ch == "[" {
@@ -107,14 +111,19 @@ struct TagParser {
         case "POINT":
             guard let y = num("y"), let x = num("x") else { return nil }
             return .point(y: y, x: x, label: label)
-        case "CIRCLE":
-            guard let y = num("y"), let x = num("x") else { return nil }
-            return .circle(y: y, x: x, r: num("r"), label: label)
+        case "CIRCLE", "MARK", "UNDERLINE":
+            if let y = num("y"), let x = num("x") { return .circle(y: y, x: x, r: num("r"), label: label) }
+            // A box instead of a center.
+            guard let y1 = num("y1"), let x1 = num("x1"), let y2 = num("y2"), let x2 = num("x2") else { return nil }
+            return .highlight(y1: y1, x1: x1, y2: y2, x2: x2, label: label)
         case "ARROW":
             guard let fy = num("from_y"), let fx = num("from_x"), let ty = num("to_y"), let tx = num("to_x") else { return nil }
             return .arrow(fromY: fy, fromX: fx, toY: ty, toX: tx, label: label)
         case "HIGHLIGHT":
-            guard let y1 = num("y1"), let x1 = num("x1"), let y2 = num("y2"), let x2 = num("x2") else { return nil }
+            guard let y1 = num("y1"), let x1 = num("x1"), let y2 = num("y2"), let x2 = num("x2") else {
+                guard let y = num("y"), let x = num("x") else { return nil }   // only a spot: circle it
+                return .circle(y: y, x: x, r: num("r"), label: label)
+            }
             return .highlight(y1: y1, x1: x1, y2: y2, x2: x2, label: label)
         case "STEP":
             guard let n = num("n") else { return nil }
