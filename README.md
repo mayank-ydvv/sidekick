@@ -6,7 +6,7 @@
 with Whisper, looks at your screen, thinks with free AI (Groq, OpenRouter) or Google Gemini, answers out loud in a soft, natural
 voice, points at exactly where to click — and can do the task for you.
 
-Built in Swift + SwiftUI/AppKit for Apple-silicon Macs. Everything except the AI calls (and, if you turn it on, Groq
+Built in Swift + SwiftUI/AppKit for Apple-silicon Macs. Everything except the AI calls (and, if you add its key, Groq
 speech-to-text) runs locally.
 
 ### ⬇️ [Download Sidekick for Mac](https://github.com/mayank-ydvv/sidekick/releases/latest/download/Sidekick.dmg)

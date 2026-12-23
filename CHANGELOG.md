@@ -563,3 +563,5 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
   - Shortcuts: closing settings while recording a shortcut no longer switches all of Sidekick's keys off.
   - Your files: changes you make by hand to your memory files are kept, a notes page, saved keys or quick notes that can't be read are set aside instead of overwritten, a new skill never replaces one with the same name, and deleted skills and your buddies' files go to the Trash.
 - Over a full-screen app, the cursor in the notch now changes between the pointing, open and closed hand.
+- Setup now says plainly that your voice is turned into text on your Mac, or by Groq if you add a Groq key. It used to say audio always stays on your Mac.
+- The guide draws the space key as one key, and its demo names the right button color.

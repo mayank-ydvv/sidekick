@@ -85,7 +85,7 @@ extension GuideDemo {
             f.buddy = flyBuddy(t, mouse: f.mouse, to: target, 3.8, 4.6, back: 8.2)
             if t > 4.6 && t < 8.2 { f.label = ("click checkout", pt(GuideSpot.checkout.midX, GuideSpot.checkout.minY - 0.06)) }
             f.notch = t < 0.5 ? .idle : t < 3.0 ? .listening : t < 3.8 ? .thinking
-                : t < 8.2 ? .speaking(T.typed("click the blue checkout button", T.lin(t, 3.8, 5.2))) : .idle
+                : t < 8.2 ? .speaking(T.typed("click the pink checkout button", T.lin(t, 3.8, 5.2))) : .idle
             return f
         })
 

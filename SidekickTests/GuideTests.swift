@@ -28,5 +28,6 @@ final class GuideTests: XCTestCase {
         XCTAssertEqual(GuideKeys.caps("⌃⌥"), ["⌃", "⌥"])
         XCTAssertEqual(GuideKeys.caps("fn ⌃"), ["fn", "⌃"])
         XCTAssertEqual(GuideKeys.caps("⌃⇧⌘G"), ["⌃", "⇧", "⌘", "G"])
+        XCTAssertEqual(GuideKeys.caps("⌥space"), ["⌥", "space"])
     }
 }

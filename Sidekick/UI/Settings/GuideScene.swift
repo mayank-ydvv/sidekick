@@ -73,10 +73,11 @@ struct GuideKeys {
         commands = d.aiCommands.filter(\.enabled).compactMap { c in c.chord.map { (c.name, $0.symbols) } }
     }
 
-    /// "⌃⌥" → ["⌃", "⌥"]; "fn ⌃" → ["fn", "⌃"]; "⌃⇧⌘G" → ["⌃", "⇧", "⌘", "G"].
+    /// "⌃⌥" → ["⌃", "⌥"]; "fn ⌃" → ["fn", "⌃"]; "⌃⇧⌘G" → ["⌃", "⇧", "⌘", "G"]; "⌥space" → ["⌥", "space"].
     static func caps(_ s: String) -> [String] {
         s.split(separator: " ").flatMap { t -> [String] in
-            t.count > 1 && t.allSatisfy(\.isLetter) ? [String(t)] : t.map(String.init)
+            let modifiers = t.prefix { "⌃⌥⇧⌘".contains($0) }, key = t.dropFirst(modifiers.count)
+            return modifiers.map(String.init) + (key.isEmpty ? [] : [String(key)])
         }
     }
 }
