@@ -209,6 +209,13 @@ private struct VoiceTab: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
+                Toggle(isOn: $s.data.useMacMic) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("use the mac's microphone with bluetooth headphones")
+                        Text("airpods and other headphones cut off the start of what you say while they switch to call mode. you still hear sidekick in them.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 Picker("on-device speech model", selection: $s.data.whisperModel) {
                     ForEach(WhisperModel.allCases) { Text($0.label).tag($0) }
                 }

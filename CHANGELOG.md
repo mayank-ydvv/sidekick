@@ -532,3 +532,7 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 - Saying "stop" or "cancel" now ends a task that's already running (before, it only worked in the first seconds). Esc still works too.
 - Each task step is logged and saved as it happens, and a task left running by quitting Sidekick is marked as interrupted.
 - Click the music card in the notch to go straight to what's playing: the app (Music, Spotify…), or, when it's playing in a browser, the exact tab, even in another window. Sidekick matches the song or video title against your tab titles, and falls back to a music or video site's tab (YouTube, Netflix, Spotify…). It used to need a double-click and only brought the browser forward.
+
+## Unreleased
+- Hears the whole sentence with AirPods and other Bluetooth headphones. Their microphone needs a second or two to switch to call mode, which cut off the start of what you said and made everything sound worse. Sidekick now listens with the Mac's own microphone while they're connected (you still hear it in them, and music keeps its quality). There's a switch in settings → voice. With another microphone that switches while you're talking, Sidekick asks you to say it again instead of answering half a sentence.
+- Text on your screen helps it hear better, not only names, and naming several things that are on screen no longer makes it ignore the sentence.

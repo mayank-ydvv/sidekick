@@ -26,6 +26,8 @@ struct SettingsData: Codable, Equatable {
     /// Turn speech into text with Groq's Whisper large-v3-turbo (needs the Groq key; voice clips go to Groq).
     /// The on-device model is used when this is off or Groq is unavailable.
     var cloudListening = true
+    /// With Bluetooth headphones on, listen with the Mac's own microphone (theirs cuts off the start of what you say).
+    var useMacMic = true
     var language = ""                       // "" = auto-detect
     var ttsVoiceID: String? = nil
     var ttsRate: Float = 0.48
@@ -95,6 +97,7 @@ extension SettingsData {
         if let v = try? c.decodeIfPresent(type(of: hardStopAtBudget), forKey: .hardStopAtBudget) { hardStopAtBudget = v }
         if let v = try? c.decodeIfPresent(type(of: whisperModel), forKey: .whisperModel) { whisperModel = v }
         if let v = try? c.decodeIfPresent(type(of: cloudListening), forKey: .cloudListening) { cloudListening = v }
+        if let v = try? c.decodeIfPresent(type(of: useMacMic), forKey: .useMacMic) { useMacMic = v }
         if let v = try? c.decodeIfPresent(type(of: language), forKey: .language) { language = v }
         if let v = try? c.decodeIfPresent(type(of: ttsVoiceID), forKey: .ttsVoiceID) { ttsVoiceID = v }
         if let v = try? c.decodeIfPresent(type(of: ttsRate), forKey: .ttsRate) { ttsRate = v }

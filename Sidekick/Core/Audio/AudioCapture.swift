@@ -13,6 +13,18 @@ final class AudioCapture: @unchecked Sendable {
     var onLevel: (@MainActor (Float) -> Void)?
 
     private var engine = AVAudioEngine()
+    /// Listen with the Mac's own microphone while Bluetooth headphones are the input (see `InputDevices`).
+    var useMacMic: () -> Bool = { false }
+    /// Running while the Mac's own microphone is used; the engine below isn't touched then, because even asking it for
+    /// its input opens the headphones' microphone.
+    private var macMic: DeviceMic?
+    /// The Mac's microphone couldn't be used this time: stay with the system's choice until the next press.
+    private var macMicFailed = false
+    private var startedAt: TimeInterval = 0
+    private var restarts = 0
+    /// About the last recording: how long the key was held, how much audio came in, and whether the mic switched.
+    private(set) var lastHeld: TimeInterval = 0
+    private(set) var lastMissedStart = false
     /// Set after the Mac wakes: the old engine can come back "running" but deaf, so build a fresh one next time.
     private var needsRebuild = false
     private var buffersSinceStart = 0
@@ -35,8 +47,41 @@ final class AudioCapture: @unchecked Sendable {
                 self?.needsRebuild = true
             }
         }
-        if needsRebuild { rebuildEngine() }
+        macMicFailed = false
+        restarts = 0
+        startedAt = ProcessInfo.processInfo.systemUptime
         buffersSinceStart = 0
+        if !startMacMic() { try startEngine() }
+        isRunning = true
+        // Running but deaf (no buffers at all) is the other failure mode: rebuild and restart once.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self, self.isRunning, self.buffersSinceStart == 0 else { return }
+            Log.audio.error("no audio from the microphone; rebuilding the audio engine")
+            self.macMicFailed = true
+            self.stopInput()
+            self.needsRebuild = true
+            do { try self.startEngine() } catch {
+                self.isRunning = false
+                self.onDeviceChange?(false)
+            }
+        }
+    }
+
+    /// Listens with the Mac's own microphone if that's the one to use. False: use the engine and the system's choice.
+    private func startMacMic() -> Bool {
+        guard !macMicFailed, let id = InputDevices.preferred(useMacMic: useMacMic()) else { return false }
+        do {
+            macMic = try DeviceMic(device: id, prepare: { [self] in try prepareConverter(for: $0) }, onBuffer: { [weak self] in self?.process($0) })
+            return true
+        } catch {
+            Log.audio.error("\(error.localizedDescription, privacy: .public); using the system's microphone")
+            macMicFailed = true
+            return false
+        }
+    }
+
+    private func startEngine() throws {
+        if needsRebuild { rebuildEngine() }
         do {
             try installTapAndStart()
         } catch {
@@ -45,19 +90,17 @@ final class AudioCapture: @unchecked Sendable {
             rebuildEngine()
             try installTapAndStart()
         }
-        isRunning = true
         observeConfiguration()
-        // Running but deaf (no buffers at all) is the other failure mode: rebuild and restart once.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            guard let self, self.isRunning, self.buffersSinceStart == 0 else { return }
-            Log.audio.error("no audio from the microphone; rebuilding the audio engine")
-            self.engine.inputNode.removeTap(onBus: 0)
-            self.engine.stop()
-            self.rebuildEngine()
-            do { try self.installTapAndStart() } catch {
-                self.isRunning = false
-                self.onDeviceChange?(false)
-            }
+    }
+
+    /// Stops whichever microphone is in use, keeping what was recorded.
+    private func stopInput() {
+        if let macMic {
+            macMic.stop()
+            self.macMic = nil
+        } else {
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
         }
     }
 
@@ -87,11 +130,12 @@ final class AudioCapture: @unchecked Sendable {
 
     private func deviceChanged() {
         guard isRunning else { return }
+        guard macMic == nil else { return }   // headphones coming and going doesn't matter to the Mac's own microphone
         Log.audio.notice("input device changed; restarting capture")
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
+        restarts += 1
+        stopInput()
         do {
-            try installTapAndStart()   // keeps what was recorded so far in the ring buffer
+            if !startMacMic() { try installTapAndStart() }   // keeps what was recorded so far in the ring buffer
             onDeviceChange?(true)
         } catch {
             isRunning = false
@@ -103,13 +147,7 @@ final class AudioCapture: @unchecked Sendable {
     private func installTapAndStart() throws {
         let input = engine.inputNode
         let inFormat = input.outputFormat(forBus: 0)
-        guard inFormat.sampleRate > 0, inFormat.channelCount > 0 else {
-            throw AudioError.noInputDevice
-        }
-        if converterInputFormat != inFormat {
-            converter = AVAudioConverter(from: inFormat, to: targetFormat)
-            converterInputFormat = inFormat
-        }
+        try prepareConverter(for: inFormat)
         input.removeTap(onBus: 0)
         input.installTap(onBus: 0, bufferSize: 1024, format: inFormat) { [weak self] buffer, _ in
             self?.process(buffer)
@@ -118,14 +156,35 @@ final class AudioCapture: @unchecked Sendable {
         try engine.start()
     }
 
+    private func prepareConverter(for inFormat: AVAudioFormat) throws {
+        guard inFormat.sampleRate > 0, inFormat.channelCount > 0 else { throw AudioError.noInputDevice }
+        guard converterInputFormat != inFormat else { return }
+        converter = AVAudioConverter(from: inFormat, to: targetFormat)
+        converterInputFormat = inFormat
+    }
+
     /// Stops capture and returns everything recorded since `start()`.
     @discardableResult
     func stop() -> [Float] {
         guard isRunning else { return [] }
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
+        let mic = macMic != nil ? "built-in" : InputDevices.describe(InputDevices.defaultInput().flatMap(InputDevices.transport))
+        stopInput()
         isRunning = false
-        return lock.withLock { $0.snapshot() }
+        let samples = lock.withLock { $0.snapshot() }
+        lastHeld = ProcessInfo.processInfo.systemUptime - startedAt
+        lastMissedStart = Self.missedStart(held: lastHeld, samples: samples, restarted: restarts > 0)
+        Log.audio.notice("listened \(Int(self.lastHeld * 1000))ms, got \(samples.count / 16)ms, mic \(mic, privacy: .public), restarts \(self.restarts)\(self.lastMissedStart ? ", missed the start" : "")")
+        return samples
+    }
+
+    /// The microphone switched while you were talking and a good part of what you said never arrived
+    /// (missing, or pure digital silence at the start): better to ask again than to answer half a sentence.
+    static func missedStart(held: TimeInterval, samples: [Float], restarted: Bool) -> Bool {
+        guard restarted, held > 0 else { return false }
+        let silent = samples.prefix(while: { $0 == 0 }).count
+        let got = Double(samples.count - silent) / sampleRate
+        let lost = held - got
+        return lost > 0.8 && lost > held * 0.3
     }
 
     /// Everything recorded since the last drain, keeping capture running (meeting notes).

@@ -262,10 +262,15 @@ final class AppEnvironment {
         loadWhisper(settings.data.whisperModel)
         Task { await capturer.warm() }
         Task.detached(priority: .utility) { Vocabulary.prewarm() }
+        // The text reader can be slow again after sleep; get it ready before the next question.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+            Task.detached(priority: .utility) { Vocabulary.prewarm() }
+        }
         Task { await gemini.preconnect() }
         coordinator.prewarm()
         coordinator.overlay.start()
         applyHotkeys()
+        audio.useMacMic = { [settings] in MainActor.assumeIsolated { settings.data.useMacMic } }
         audio.onDeviceChange = { [weak self] ok in
             guard let self, !ok else { return }
             self.coordinator.cancelAll()

@@ -65,14 +65,31 @@ enum Vocabulary {
             .prefix(limit).map { $0 }
     }
 
+    /// Short pieces of other text on the screen ("update docs" in a sidebar), so asking about them is spelled right too.
+    static func phrases(in lines: [String], limit: Int = 25) -> [String] {
+        var seen = Set<String>()
+        return lines.compactMap { line -> String? in
+            let t = line.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+            let words = t.split(separator: " ")
+            guard (2...5).contains(words.count), t.count <= 40, !t.contains(","),
+                  words.contains(where: { $0.count >= 4 }),
+                  t.filter({ $0.isLetter || $0 == " " }).count * 10 >= t.count * 9,
+                  seen.insert(t.lowercased()).inserted else { return nil }
+            return t
+        }.prefix(limit).map { $0 }
+    }
+
     /// Always hinted, so Whisper writes the app's name instead of "I think it's" / "side cake".
     static let ownName = "Sidekick."
 
     /// The Whisper prompt: a short comma list (Whisper only uses ~200 tokens of prompt).
-    static func prompt(screen: [String], memory: [String], dictionary: [String]) -> String? {
+    static func prompt(screen: [String], phrases: [String] = [], memory: [String], dictionary: [String]) -> String? {
         var seen = Set<String>()
         var out: [String] = []
-        for w in ["Sidekick"] + dictionary + memory + screen where !w.isEmpty && seen.insert(w.lowercased()).inserted {
+        // Names come first, but always leave room for some of the other text.
+        var names: [String] = []
+        for n in screen where phrases.isEmpty || names.joined(separator: ", ").count + n.count < 150 { names.append(n) }
+        for w in ["Sidekick"] + dictionary + memory + names + phrases where !w.isEmpty && seen.insert(w.lowercased()).inserted {
             out.append(w)
             if out.joined(separator: ", ").count > 300 { out.removeLast(); break }
         }

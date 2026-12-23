@@ -210,6 +210,10 @@ final class TalkCoordinator {
         lastInkStrokeCount = inkStrokes.count
         let capture = captureTask
         captureTask = nil
+        if audio.lastMissedStart {
+            capture?.cancel()
+            return show(message: "your microphone switched and i missed the start — say it again?")
+        }
         pipeline = Task { [weak self] in
             await self?.run(samples: samples, capture: capture)
         }
@@ -303,9 +307,11 @@ final class TalkCoordinator {
                 return first ?? nil
             }
             screen = shot?.vocabulary ?? []
+            phrases = Vocabulary.phrases(in: shot?.text.map(\.text) ?? [])
+            Log.stt.notice("hints from the screen: \(shot == nil ? "not ready" : "\(screen.count) names, \(phrases.count) phrases", privacy: .public)")
         }
         let hints = listeningHints()
-        let p = Vocabulary.prompt(screen: screen, memory: hints.memory, dictionary: hints.dictionary)
+        let p = Vocabulary.prompt(screen: screen, phrases: phrases, memory: hints.memory, dictionary: hints.dictionary)
         if let p { state.timings["listening hints"] = p.split(separator: ",").count }
         return p
     }
@@ -314,9 +320,14 @@ final class TalkCoordinator {
         let t = transcript.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
         guard !t.isEmpty else { return false }
         let hints = prompt.lowercased().split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces.union(.punctuationCharacters)) }
-        let words = t.split(separator: " ").count
-        let matched = hints.filter { t.contains($0) }.count
-        return matched >= 3 && matched * 2 >= max(1, words / 2)
+            .filter { !$0.isEmpty }
+        let matched = hints.filter { t.contains($0) }
+        // A repeated list has almost nothing else in it. A sentence that names several things from the list
+        // ("mark where release notes and order total are written") has words of its own.
+        var rest = t
+        for h in matched.sorted(by: { $0.count > $1.count }) { rest = rest.replacingOccurrences(of: h, with: " ") }
+        let own = rest.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).count
+        return matched.count >= 3 && own * 5 <= t.split(separator: " ").count
     }
 
     nonisolated static func padShort(_ s: [Float], to seconds: Double) -> [Float] {
