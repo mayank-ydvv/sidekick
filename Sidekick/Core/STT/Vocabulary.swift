@@ -65,7 +65,7 @@ enum Vocabulary {
             .prefix(limit).map { $0 }
     }
 
-    /// Short pieces of other text on the screen ("update docs" in a sidebar), so asking about them is spelled right too.
+    /// Short pieces of other text on the screen ("travel plans" in a sidebar), so asking about them is spelled right too.
     static func phrases(in lines: [String], limit: Int = 25) -> [String] {
         var seen = Set<String>()
         return lines.compactMap { line -> String? in

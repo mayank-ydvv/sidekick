@@ -43,12 +43,12 @@ final class ListeningTests: XCTestCase {
     }
 
     func testOrdinaryTextOnScreenHelpsListening() {
-        let phrases = Vocabulary.phrases(in: ["update docs", "update docs", "Go", "https://example.com/a/b", "release notes for july",
+        let phrases = Vocabulary.phrases(in: ["travel plans", "travel plans", "Go", "https://example.com/a/b", "release notes for july",
                                               "a long line of body text that nobody would ever name", "12:30 4/5"])
-        XCTAssertEqual(phrases, ["update docs", "release notes for july"])
+        XCTAssertEqual(phrases, ["travel plans", "release notes for july"])
         // Many names on screen still leave room for them.
-        let p = Vocabulary.prompt(screen: (0..<100).map { "Name\($0) Person" }, phrases: ["update docs"], memory: [], dictionary: [])
-        XCTAssertTrue(p?.contains("update docs") == true)
+        let p = Vocabulary.prompt(screen: (0..<100).map { "Name\($0) Person" }, phrases: ["travel plans"], memory: [], dictionary: [])
+        XCTAssertTrue(p?.contains("travel plans") == true)
         XCTAssertLessThanOrEqual(p?.count ?? 0, 310)
     }
 }

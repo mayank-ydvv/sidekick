@@ -49,6 +49,7 @@ final class AudioCapture: @unchecked Sendable {
         }
         macMicFailed = false
         restarts = 0
+        lastMissedStart = false
         startedAt = ProcessInfo.processInfo.systemUptime
         buffersSinceStart = 0
         if !startMacMic() { try startEngine() }
@@ -173,7 +174,7 @@ final class AudioCapture: @unchecked Sendable {
         let samples = lock.withLock { $0.snapshot() }
         lastHeld = ProcessInfo.processInfo.systemUptime - startedAt
         lastMissedStart = Self.missedStart(held: lastHeld, samples: samples, restarted: restarts > 0)
-        Log.audio.notice("listened \(Int(self.lastHeld * 1000))ms, got \(samples.count / 16)ms, mic \(mic, privacy: .public), restarts \(self.restarts)\(self.lastMissedStart ? ", missed the start" : "")")
+        Log.audio.notice("listened \(Int(self.lastHeld * 1000))ms, got \(samples.count / 16)ms, mic \(mic, privacy: .public), restarts \(self.restarts)\(self.lastMissedStart ? ", missed the start" : "", privacy: .public)")
         return samples
     }
 
