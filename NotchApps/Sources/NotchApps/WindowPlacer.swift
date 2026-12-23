@@ -35,7 +35,7 @@ enum WindowPlacer {
         }
     }
 
-    static var isTrusted: Bool { AXIsProcessTrusted() }
+    nonisolated static var isTrusted: Bool { AXIsProcessTrusted() }
 
     /// Connected display bounds in global top-left coordinates, main display first.
     static func displayBounds() -> [CGRect] {
@@ -250,7 +250,7 @@ enum WindowPlacer {
         return try readState(window, identity: identity)
     }
 
-    static func readState(_ window: AXUIElement, identity: WindowIdentity) throws -> WindowPlacementState {
+    nonisolated static func readState(_ window: AXUIElement, identity: WindowIdentity) throws -> WindowPlacementState {
         let position = try pointValue(window, kAXPositionAttribute)
         let size = try sizeValue(window, kAXSizeAttribute)
         var minimized: CFTypeRef?
@@ -274,14 +274,15 @@ enum WindowPlacer {
 
     // MARK: Exact window lookup
 
-    enum Lookup {
+    /// Safe to hand between threads: an accessibility element is only a reference to the other app's window.
+    enum Lookup: @unchecked Sendable {
         case found(AXUIElement)
         case missing(WindowLookupDiagnosis)
     }
 
     private typealias GetWindowFunction = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
 
-    private static let getWindow: GetWindowFunction? = {
+    private nonisolated static let getWindow: GetWindowFunction? = {
         guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_AXUIElementGetWindow") else {
             return nil
         }
@@ -293,7 +294,7 @@ enum WindowPlacer {
     /// Space, are candidates too; each must still match the exact window ID.
     /// On a miss, the facts are gathered once and diagnosed, and the result is logged.
     /// The CGWindowID behind an Accessibility window element, if the lookup exists.
-    static func windowID(of element: AXUIElement) -> UInt32? {
+    nonisolated static func windowID(of element: AXUIElement) -> UInt32? {
         var id: CGWindowID = 0
         guard let getWindow, getWindow(element, &id) == .success else { return nil }
         return id
@@ -312,7 +313,7 @@ enum WindowPlacer {
         return nil
     }
 
-    static func find(_ identity: WindowIdentity) throws -> Lookup {
+    nonisolated static func find(_ identity: WindowIdentity) throws -> Lookup {
         guard let getWindow else { throw PlacementError.exactWindowLookupUnavailable }
         guard isTrusted else { return .missing(.accessibilityNotTrusted) }
         guard WindowCatalog.isRunning(identity) else { return .missing(.processGone) }
@@ -362,7 +363,7 @@ enum WindowPlacer {
         return .missing(diagnosis)
     }
 
-    private static func stringValue(_ element: AXUIElement, _ attribute: String) -> String? {
+    private nonisolated static func stringValue(_ element: AXUIElement, _ attribute: String) -> String? {
         var value: CFTypeRef?
         AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
         return value as? String
@@ -370,7 +371,7 @@ enum WindowPlacer {
 
     // MARK: Accessibility values
 
-    static func pointValue(_ element: AXUIElement, _ attribute: String) throws -> CGPoint {
+    nonisolated static func pointValue(_ element: AXUIElement, _ attribute: String) throws -> CGPoint {
         var value: CFTypeRef?
         let result = AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
         var point = CGPoint.zero
@@ -381,7 +382,7 @@ enum WindowPlacer {
         return point
     }
 
-    static func sizeValue(_ element: AXUIElement, _ attribute: String) throws -> CGSize {
+    nonisolated static func sizeValue(_ element: AXUIElement, _ attribute: String) throws -> CGSize {
         var value: CFTypeRef?
         let result = AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
         var size = CGSize.zero
@@ -392,17 +393,24 @@ enum WindowPlacer {
         return size
     }
 
-    static func setPosition(_ point: CGPoint, of window: AXUIElement) throws {
+    nonisolated static func setPosition(_ point: CGPoint, of window: AXUIElement) throws {
         var point = point
         guard let value = AXValueCreate(.cgPoint, &point) else { return }
         let result = AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value)
         guard result == .success else { throw PlacementError.attribute(kAXPositionAttribute, result) }
     }
 
-    static func setFrame(_ frame: CGRect, of window: AXUIElement, resize: Bool) throws {
+    nonisolated static func setFrame(_ frame: CGRect, of window: AXUIElement, resize: Bool) throws {
         try setPosition(frame.origin, of: window)
-        guard resize else { return }
-        var size = frame.size
+        // A window with a fixed size answers a new one with an error, even its own.
+        guard resize, !((try? sizeValue(window, kAXSizeAttribute)).map { WindowMover.same($0, frame.size) } ?? false) else { return }
+        try setSize(frame.size, of: window)
+        // The old size can have held the position back.
+        try setPosition(frame.origin, of: window)
+    }
+
+    nonisolated static func setSize(_ size: CGSize, of window: AXUIElement) throws {
+        var size = size
         guard let value = AXValueCreate(.cgSize, &size) else { return }
         let result = AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, value)
         guard result == .success else { throw PlacementError.attribute(kAXSizeAttribute, result) }

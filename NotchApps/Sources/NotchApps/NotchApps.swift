@@ -112,12 +112,14 @@ public final class NotchApps {
     }
 
     /// Forgets which windows were opened before ("delete all data").
-    public static func forgetHistory() { UserDefaults.standard.removeObject(forKey: PreferenceStore.key) }
+    public static func forgetHistory() { [PreferenceStore.key, WindowSizes.key].forEach(UserDefaults.standard.removeObject) }
 
     /// Puts back what an earlier run left behind, then keeps watching for it to become possible.
     public func start() {
         guard !running else { return }
         running = true
+        // Compiled now and in the background, so the first opening doesn't wait for it.
+        Task.detached(priority: .utility) { _ = FrameDrawing.shared }
         videoActivity.start()
         recovery.start()
         if stage != nil {

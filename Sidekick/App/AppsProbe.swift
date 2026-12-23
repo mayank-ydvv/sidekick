@@ -6,6 +6,7 @@ import NotchApps
 /// closes it and checks that the window is back exactly where it was. Meant for a throwaway app with one window.
 /// With `-appsProbeStep crash` it kills Sidekick halfway instead; the next start has to put the window back.
 /// With `-appsProbeStep quit` it quits halfway. `keys` presses the real shortcuts with your own settings.
+/// `smooth` measures how long Sidekick freezes while an app opens and closes, also with an app that answers slowly.
 @MainActor
 enum AppsProbe {
     static func run(env: AppEnvironment, bundleID: String) async {
@@ -19,6 +20,7 @@ enum AppsProbe {
         say("before: \(home)")
         if step == "look" { say("waiting to go back: \(env.apps.windowsWaiting)"); exit(0) }
 
+        if step == "smooth" { await smooth(env, app, home, bundleID, say); exit(0) }
         if step == "keys" { await keys(env, app, home, bundleID, say); exit(0) }
         if step == "full" { await overFullScreen(env, app, home, bundleID, say); exit(0) }
         if step == "hidden" { await hiddenScreen(env, app, home, bundleID, say); exit(0) }
@@ -46,6 +48,66 @@ enum AppsProbe {
             say("round \(round): back \(back.map(String.init(describing:)) ?? "gone") same \(back == home), notch aside \(env.notch.appInNotch), waiting \(env.apps.windowsWaiting)")
         }
         exit(0)
+    }
+
+    /// Asks the main thread for an answer all the time and keeps the longest wait: that long, nothing could move, and
+    /// key presses waited too.
+    private final class FreezeMeter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var longest = 0.0, over = 0, on = true
+        init() {
+            Thread.detachNewThread { [self] in
+                while running {
+                    let t = CACurrentMediaTime()
+                    DispatchQueue.main.sync {}
+                    let ms = (CACurrentMediaTime() - t) * 1000
+                    lock.withLock { longest = max(longest, ms); if ms > 17 { over += 1 } }
+                    usleep(1000)
+                }
+            }
+        }
+        private var running: Bool { lock.withLock { on } }
+        func stop() { lock.withLock { on = false } }
+        /// The longest wait since the last call, and how many were longer than a frame (60 a second).
+        func take() -> String {
+            lock.withLock {
+                defer { longest = 0; over = 0 }
+                return "longest freeze \(Int(longest.rounded())) ms, \(over) over a frame"
+            }
+        }
+    }
+
+    private static func smooth(_ env: AppEnvironment, _ app: NSRunningApplication, _ home: CGRect, _ id: String, _ say: (String) -> Void) async {
+        func tell(_ s: String) { DistributedNotificationCenter.default().postNotificationName(.init(id), object: s, userInfo: nil, deliverImmediately: true) }
+        var o = AppsInNotchSettings()
+        o.otherDesktops = false
+        env.apps.probe(options: o.options)
+        await sleep(2)
+        let meter = FreezeMeter()
+        await sleep(1)
+        say("doing nothing: \(meter.take())")
+        for (name, command) in [("plain", ""), ("won't get smaller", "minimum"), ("answers slowly", "slow")] {
+            if !command.isEmpty { tell(command); await sleep(0.6) }
+            let place = frame(app)
+            for round in 1...3 {
+                _ = meter.take()
+                let t = CACurrentMediaTime()
+                env.apps.openForProbe(id)
+                var state = ""
+                while CACurrentMediaTime() - t < 8 {
+                    state = env.apps.stateForProbe?.state ?? "none"
+                    if state == "docked" || state.hasPrefix("failed") || state == "viewing" { break }
+                    await sleep(0.005)
+                }
+                let opened = Int((CACurrentMediaTime() - t) * 1000)
+                await sleep(0.3)
+                say("\(name) \(round): \(state) in \(opened) ms, \(meter.take())")
+                env.apps.close()
+                await sleep(1.4)
+                say("\(name) \(round): closed, \(meter.take()), back \(frame(app) == place), waiting \(env.apps.windowsWaiting)")
+            }
+        }
+        meter.stop()
     }
 
     /// Presses the shortcut you chose, then ⌃⌘1, as a keyboard would, so the whole way from the key to the window is

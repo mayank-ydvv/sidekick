@@ -71,11 +71,17 @@ final class NativeSession: NSObject {
 
     /// The same, for a window of `current` size that Dropy has not moved yet.
     func targetLayout(windowSize current: CGSize, on screen: NSScreen, bundleID: String? = nil) -> DockLayout {
-        let preferences = host.preferences.value.presentation(for: bundleID ?? host.selectedIdentity?.bundleIdentifier ?? host.preferences.value.openTargetBundleIdentifier)
-        let size = DockGeometry.windowSize(preset: preferences.sizePreset,
-                                           adaptsToWindow: preferences.automaticWindowSize,
-                                           current: current, screen: room(on: screen), clearance: clearance(on: screen))
-        return layout(windowSize: size, on: screen)
+        let bundleID = bundleID ?? host.selectedIdentity?.bundleIdentifier ?? host.preferences.value.openTargetBundleIdentifier
+        let size = wantedSize(current: current, on: screen, bundleID: bundleID)
+        return layout(windowSize: bundleID.flatMap { WindowSizes.real(for: $0, asked: size) } ?? size, on: screen)
+    }
+
+    /// The size to ask for by the size setting, whether the app accepts it or not.
+    private func wantedSize(current: CGSize, on screen: NSScreen, bundleID: String?) -> CGSize {
+        let preferences = host.preferences.value.presentation(for: bundleID)
+        return DockGeometry.windowSize(preset: preferences.sizePreset,
+                                       adaptsToWindow: preferences.automaticWindowSize,
+                                       current: current, screen: room(on: screen), clearance: clearance(on: screen))
     }
 
     /// The layout an opening of `bundleID` will end at, worked out before the window
@@ -92,9 +98,9 @@ final class NativeSession: NSObject {
                 .first(where: { !$0.isTerminated }),
               let remembered = host.preferences.value.rememberedWindow(for: bundleID),
               remembered.processID == application.processIdentifier, remembered.processLaunchDate == application.launchDate,
-              case .found(let window) = try? WindowPlacer.find(remembered),
-              let size = try? WindowPlacer.sizeValue(window, kAXSizeAttribute), size.width > 0 else { return nil }
-        return (targetLayout(windowSize: size, on: screen, bundleID: bundleID), WindowPlacer.windowID(of: window), size)
+              // From the window server: asking the app itself would hold the opening up when it's busy.
+              let size = WindowPlacer.windowServerInfo(remembered.windowID)?.bounds.size, size.width > 0 else { return nil }
+        return (targetLayout(windowSize: size, on: screen, bundleID: bundleID), remembered.windowID, size)
     }
 
     /// Covers the window's place with the icon of the app with `processID`, for an
@@ -194,6 +200,10 @@ final class NativeSession: NSObject {
         let actual = PlacementGeometry.appKitRect(fromGlobal: placed, mainDisplayHeight: mainDisplayHeight)
         let layout = layout(around: actual, on: screen)
         if layout != target { host.applyLayout(body: layout.body, preview: layout.windowInBody, animated: false) }
+        // The app wants another size: next time the outline opens to that at once, instead of jumping at the end.
+        if let docked = dock.current, let id = docked.identity.bundleIdentifier, !WindowMover.same(placed.size, target.window.size) {
+            WindowSizes.remember(placed.size, for: id, asked: wantedSize(current: dock.originalSize ?? docked.frame.size, on: screen, bundleID: id))
+        }
         dockLayout = layout
         await dock.activate(session: request)
         // A frame for the window server to draw the window where it now is, and the
@@ -240,6 +250,8 @@ final class NativeSession: NSObject {
 
     /// How long the cover takes to fade away after an opening, or in before a closing.
     static let coverFade: TimeInterval = 0.15
+    /// Closing has to wait for the cover before the window can leave, so it's quicker.
+    static let closingFade: TimeInterval = 0.1
 
     private func setCover(_ processID: pid_t?, radius: CGFloat = DockGeometry.defaultCornerRadius) {
         guard let workspace = host.workspace else { return }
@@ -288,7 +300,7 @@ final class NativeSession: NSObject {
         let preferences = host.preferences
         let closeStarted = CACurrentMediaTime()
         let closingGeneration = host.generation
-        let fade = wasDocked && !OverlayMotion.reduced ? Self.coverFade : 0
+        let fade = wasDocked && !OverlayMotion.reduced ? Self.closingFade : 0
         _ = dock.finishSession(session, coverFade: fade, putsBack: putsBack, keepsOnStage: { identity in
             let value = preferences.value
             guard value.interaction == .fullApp, value.keepsPinnedAppReady else { return false }
@@ -315,7 +327,7 @@ final class NativeSession: NSObject {
                 NSLog("notch apps: timing: closed home=%.1fms staged=%@", (CACurrentMediaTime() - closeStarted) * 1000,
                       stages ? "yes" : "no")
             }
-            self.host.morphClosed(panel, backdrop: backdrop, content: content)
+            self.host.morphClosed(panel, backdrop: backdrop, content: content, sharp: true)
             // A reopened overlay owns focus now, even if its source is the same app.
             guard self.host.generation == closingGeneration else { return }
             let front = NSWorkspace.shared.frontmostApplication?.processIdentifier

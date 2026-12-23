@@ -68,6 +68,9 @@ final class WindowDock {
     /// Called when a release could not finish yet, so recovery can retry it.
     var onDeferredRestore: ((WindowIdentity) -> Void)?
     private var observer: AccessibilityObservation?
+    /// The window being moved in, and the one being moved back, while `WindowMover` works. Quitting looks here.
+    private var placing: WindowIdentity?
+    private var goingHome: WindowIdentity?
     private let operations = WindowSessionQueue()
 
     init(journal: PlacementJournal, stage: Stage?) {
@@ -109,7 +112,7 @@ final class WindowDock {
                 throw DockError.windowUnreachable("pendingRecovery")
             }
             let element = try await findElement(identity)
-            let original = try WindowPlacer.readState(element, identity: identity)
+            guard let original = await WindowMover.state(of: element, identity: identity) else { throw DockError.windowUnreachable("noAnswer") }
             let spaces = Spaces.of(identity.windowID) ?? []
             current = Docked(identity: identity, element: element, frame: original.frame,
                              cornerRadius: DockGeometry.defaultCornerRadius,
@@ -125,7 +128,8 @@ final class WindowDock {
                 try WindowPlacer.setMinimized(false, window: element)
                 try? await Task.sleep(for: .milliseconds(350))
             }
-            entry.applied = try WindowPlacer.readState(element, identity: identity)
+            // Nothing was touched, so nothing has to be read again.
+            if original.isAppHidden || original.isMinimized { entry.applied = try WindowPlacer.readState(element, identity: identity) }
             entry.applicationConfirmed = true
             do { try journal.upsert(entry) } catch { throw DockError.journal(error) }
             // A window on another desktop is pulled over through the Stage: a move to
@@ -140,7 +144,7 @@ final class WindowDock {
 
     private func findElement(_ identity: WindowIdentity) async throws -> AXUIElement {
         for attempt in 0..<10 {
-            switch try WindowPlacer.find(identity) {
+            switch try await WindowMover.find(identity) {
             case .found(let element): return element
             case .missing(let diagnosis):
                 if !diagnosis.mayBecomeReachable || attempt == 9 {
@@ -180,14 +184,13 @@ final class WindowDock {
                                        applied: WindowPlacementState(frame: frame, isMinimized: false, isAppHidden: false),
                                        createdAt: existingEntry(identity)?.createdAt ?? Date(), applicationConfirmed: false)
             do { try journal.upsert(entry) } catch { throw DockError.journal(error) }
-            setFrame(frame, of: docked.element)
-            // Some apps apply a new size a moment later (a layout pass of their own).
-            try? await Task.sleep(for: .milliseconds(40))
-            var observed = try WindowPlacer.readState(docked.element, identity: identity)
-            if !observed.frame.equalTo(frame) {
-                setFrame(CGRect(origin: frame.origin, size: observed.frame.size), of: docked.element)
-                observed = try WindowPlacer.readState(docked.element, identity: identity)
-            }
+            placing = identity
+            _ = await WindowMover.move(docked.element, to: frame)
+            let after = await WindowMover.state(of: docked.element, identity: identity)
+            // Quitting meanwhile put the window back: it's no longer ours, and nothing may be written about it.
+            guard placing == identity else { throw CancellationError() }
+            placing = nil
+            guard let observed = after else { throw DockError.windowUnreachable("noAnswer") }
             entry.applied = observed
             entry.applicationConfirmed = true
             do { try journal.upsert(entry) } catch { throw DockError.journal(error) }
@@ -202,14 +205,6 @@ final class WindowDock {
         }
     }
 
-    /// Accessibility applies a size and a position separately, and each can be clamped
-    /// against the other: position, size, then position again.
-    private func setFrame(_ frame: CGRect, of element: AXUIElement) {
-        try? WindowPlacer.setPosition(frame.origin, of: element)
-        try? WindowPlacer.setFrame(frame, of: element, resize: true)
-        try? WindowPlacer.setPosition(frame.origin, of: element)
-    }
-
     /// Brings the docked window's app to the front with that window key. Returns
     /// whether the app is frontmost afterwards.
     @discardableResult
@@ -217,29 +212,19 @@ final class WindowDock {
         (try? await operations.perform(session) { [self] in
             guard let docked = current else { return false }
             let pid = docked.identity.processID
-            raise(docked.element)
-            // As an Accessibility client Dropy can set the app frontmost directly. macOS 14's
-            // cooperative activation otherwise only honours a request the active app yields to.
-            AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), kAXFrontmostAttribute as CFString,
-                                         kCFBooleanTrue)
+            await WindowMover.raise(docked.element, frontmost: pid)
             if await waitForFrontmost(pid) {
-                raise(docked.element)
+                await WindowMover.raise(docked.element)
                 return true
             }
             guard let application = NSRunningApplication(processIdentifier: pid) else { return false }
             NSApp.yieldActivation(to: application)
             application.activate()
             let front = await waitForFrontmost(pid)
-            raise(docked.element)
+            await WindowMover.raise(docked.element)
             NSLog("notch apps: dock: activation fallback frontmost=%@", front ? "yes" : "no")
             return front
         }) ?? false
-    }
-
-    private func raise(_ element: AXUIElement) {
-        AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
-        AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-        AXUIElementPerformAction(element, kAXRaiseAction as CFString)
     }
 
     private func waitForFrontmost(_ pid: pid_t) async -> Bool {
@@ -302,14 +287,12 @@ final class WindowDock {
             entry.applied.frame = frame
             entry.applicationConfirmed = false
             do { try journal.upsert(entry) } catch { throw DockError.journal(error) }
-            setFrame(frame, of: docked.element)
-            // Some apps apply a new size a moment later (a layout pass of their own).
-            try? await Task.sleep(for: .milliseconds(40))
-            var observed = try WindowPlacer.readState(docked.element, identity: docked.identity)
-            if !observed.frame.origin.equalTo(frame.origin) {
-                try? WindowPlacer.setPosition(frame.origin, of: docked.element)
-                observed = try WindowPlacer.readState(docked.element, identity: docked.identity)
-            }
+            placing = docked.identity
+            _ = await WindowMover.move(docked.element, to: frame)
+            let after = await WindowMover.state(of: docked.element, identity: docked.identity)
+            guard placing == docked.identity else { throw CancellationError() }
+            placing = nil
+            guard let observed = after else { throw DockError.windowUnreachable("noAnswer") }
             entry.applied = observed
             entry.applicationConfirmed = true
             do { try journal.upsert(entry) } catch { throw DockError.journal(error) }
@@ -371,13 +354,13 @@ final class WindowDock {
     private func sendHomeNow() async {
         guard let docked = current else { return }
         guard let home = docked.homeSpace, Self.isElsewhere(home), stage?.isReady == true else {
-            releaseNow()
+            await release(docked)
             return
         }
         do {
             try await moveToStageNow()
         } catch {
-            releaseNow()
+            await release(docked)
             return
         }
         guard let waiting = current else { return }
@@ -427,8 +410,65 @@ final class WindowDock {
         if outcome.retriesAutomatically { onDeferredRestore?(waiting.identity) }
     }
 
+    /// Puts the window back without holding up the main thread. The rules are `WindowPlacer.restore`'s, and anything
+    /// but a plain move back (hidden, minimized, moved by the person, no answer) is left to it.
+    private func release(_ docked: Docked) async {
+        stopObserving()
+        current = nil
+        guard let entry = existingEntry(docked.identity) else { return }
+        goingHome = docked.identity
+        let started = CACurrentMediaTime()
+        var outcome: RestoreOutcome?
+        if let now = await WindowMover.state(of: docked.element, identity: docked.identity), goingHome == docked.identity,
+           case .restore(let decision, unhide: false, unminimize: false, frame: let frame?, resize: true)
+            = RestorePlan.make(for: entry, read: .state(now), displays: WindowPlacer.displayBounds()),
+           !entry.original.isMinimized, !entry.original.isAppHidden {
+            // On record as unconfirmed first, so a crash halfway isn't taken for a move by the person.
+            var moving = entry
+            moving.applicationConfirmed = false
+            if (try? journal.upsert(moving)) != nil {
+                let landed = await WindowMover.move(docked.element, to: frame)
+                guard goingHome == docked.identity else { return }
+                if let landed, abs(landed.minX - frame.minX) <= 2, abs(landed.minY - frame.minY) <= 2 {
+                    if (try? journal.remove(docked.identity)) != nil { outcome = .decided(decision) }
+                } else if let landed {
+                    // Not there: judge it from where it is now.
+                    moving.applied.frame = landed
+                    moving.applicationConfirmed = true
+                    try? journal.upsert(moving)
+                }
+            }
+        }
+        // Quitting took over.
+        guard goingHome == docked.identity else { return }
+        goingHome = nil
+        let final = outcome ?? existingEntry(docked.identity).map { WindowPlacer.restore($0, journal: journal) }
+        guard let final else { return }
+        NSLog("notch apps: dock: released window=%u outcome=%@ ms=%.0f", docked.identity.windowID, PlacementJournal.name(final),
+              (CACurrentMediaTime() - started) * 1000)
+        if final.retriesAutomatically { onDeferredRestore?(docked.identity) }
+    }
+
+    /// Takes over from a move that is under way: waits until it has landed and records where, so the restore that
+    /// follows recognizes the window.
+    private func settleMoves() {
+        guard let identity = placing ?? goingHome else { return }
+        WindowMover.finish()
+        placing = nil
+        goingHome = nil
+        guard var entry = existingEntry(identity), let now = try? WindowPlacer.state(of: identity) else { return }
+        entry.applied = now
+        entry.applicationConfirmed = true
+        try? journal.upsert(entry)
+        if current?.identity != identity {
+            let outcome = WindowPlacer.restore(entry, journal: journal)
+            if outcome.retriesAutomatically { onDeferredRestore?(identity) }
+        }
+    }
+
     /// The synchronous release, for quitting.
     func releaseNow() {
+        settleMoves()
         guard let docked = current else { return }
         stopObserving()
         current = nil
@@ -517,6 +557,8 @@ final class WindowDock {
         case kAXApplicationHiddenNotification:
             onEvent?(.appHidden)
         case kAXMovedNotification, kAXResizedNotification:
+            // Our own move, still under way.
+            guard placing == nil else { return }
             guard let state = try? WindowPlacer.readState(docked.element, identity: docked.identity) else { return }
             var fullScreen: CFTypeRef?
             AXUIElementCopyAttributeValue(docked.element, "AXFullScreen" as CFString, &fullScreen)

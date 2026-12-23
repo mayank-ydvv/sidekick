@@ -330,7 +330,7 @@ final class OverlayController: NSObject, NSMenuDelegate, NSSearchFieldDelegate, 
         // window itself each frame stuttered.
         let canvas = canvasFrame(around: full, on: screen)
         let panel = OverlayPanel.make(contentRect: canvas)
-        buildContent(in: panel, body: full.offsetBy(dx: -canvas.minX, dy: -canvas.minY))
+        buildContent(in: panel, body: full.offsetBy(dx: -canvas.minX, dy: -canvas.minY), picks: prediction == nil)
         if let prediction, let root = panel.contentView, let workspace {
             place(panel: panel, root: root, workspace: workspace, frame: canvas, body: full, preview: prediction.preview)
         }
@@ -350,7 +350,8 @@ final class OverlayController: NSObject, NSMenuDelegate, NSSearchFieldDelegate, 
         let frontmost = NSWorkspace.shared.frontmostApplication
         previousApplication = frontmost?.processIdentifier == getpid() ? nil : frontmost
         installSessionWatchers(on: panel, finalFrame: canvas)
-        morphOpen(panel)
+        let docks = if case .docking = prediction?.state { true } else { false }
+        morphOpen(panel, sharp: docks)
         panel.orderFrontRegardless()
         // Key without activating Dropy: the panel is non-activating, so the window list
         // still gets the keyboard, but Dropy never becomes the active app and its menu
@@ -368,7 +369,15 @@ final class OverlayController: NSObject, NSMenuDelegate, NSSearchFieldDelegate, 
         }
         onOpen?()
         if let prediction { dockPredictedWindow(prediction) }
-        refreshWindows()
+        guard state.isDocking, !awaitingAutoSelection else { refreshWindows(); return }
+        // Only the menu for switching apps needs the list now. Loading and building it would get in the way of the
+        // animation, so it waits until the outline rests (the menu also loads it when it opens).
+        let request = generation
+        Task {
+            try? await Task.sleep(for: .seconds(max(0, settlesAt.timeIntervalSinceNow) + 0.6))
+            guard request == generation, state != .closed else { return }
+            refreshWindows()
+        }
     }
 
     /// Starts docking a predicted Native opening's window at once. Docking needs only
@@ -544,7 +553,7 @@ final class OverlayController: NSObject, NSMenuDelegate, NSSearchFieldDelegate, 
     }
 
     /// Grows the outline out of the notch with a spring, then brings the content in.
-    private func morphOpen(_ panel: OverlayPanel) {
+    private func morphOpen(_ panel: OverlayPanel, sharp: Bool) {
         guard let backdrop, let content else { return }
         let canvas = backdrop.bounds.size
         let open = NotchShape.open(body: content.frame, at: position)
@@ -558,7 +567,7 @@ final class OverlayController: NSObject, NSMenuDelegate, NSSearchFieldDelegate, 
             settlesAt = Date().addingTimeInterval(OverlayMotion.wall(duration))
             coversAt = Date().addingTimeInterval(OverlayMotion.wall(backdrop.coverDuration))
         }
-        OverlayMotion.revealContent(content, position: position)
+        OverlayMotion.revealContent(content, position: position, sharp: sharp)
         // Without a notch to grow from, the whole overlay also fades in.
         if notchSize == nil || OverlayMotion.reduced {
             panel.alphaValue = 0
@@ -573,7 +582,7 @@ final class OverlayController: NSObject, NSMenuDelegate, NSSearchFieldDelegate, 
     /// then width) and melts it in over the last frames. The panel
     /// stops taking clicks at once and leaves the screen when the outline settles.
     /// A new opening during this builds its own panel.
-    func morphClosed(_ panel: OverlayPanel, backdrop: MorphBackdropView?, content: NSView?) {
+    func morphClosed(_ panel: OverlayPanel, backdrop: MorphBackdropView?, content: NSView?, sharp: Bool = false) {
         panel.ignoresMouseEvents = true
         guard let backdrop, let content, !OverlayMotion.reduced else {
             NSAnimationContext.runAnimationGroup { $0.duration = 0.15
@@ -585,7 +594,7 @@ final class OverlayController: NSObject, NSMenuDelegate, NSSearchFieldDelegate, 
             return
         }
         let canvas = backdrop.bounds.size
-        OverlayMotion.hideContent(content, position: position)
+        OverlayMotion.hideContent(content, position: position, sharp: sharp)
         // Start from where the outline is on screen, even mid-opening or mid-resize.
         let duration = backdrop.morph(from: backdrop.visibleShape ?? .open(body: content.frame, at: position),
                                       to: closedShape(in: canvas, body: content.frame),
@@ -856,7 +865,7 @@ final class OverlayController: NSObject, NSMenuDelegate, NSSearchFieldDelegate, 
     private var hasSelection: Bool { state.isCapturing || state.isDocking }
 
     /// `body` is in the panel's coordinates.
-    private func buildContent(in panel: NSPanel, body: CGRect) {
+    private func buildContent(in panel: NSPanel, body: CGRect, picks: Bool) {
         let size = body.size
         let root = PointerTrackingView(frame: CGRect(origin: .zero, size: panel.frame.size))
         root.wantsLayer = true
@@ -900,7 +909,8 @@ final class OverlayController: NSObject, NSMenuDelegate, NSSearchFieldDelegate, 
         } catch {
             workspace.status.stringValue = "can't draw here: \(error.localizedDescription)"
         }
-        rebuildWindowList()
+        // Straight to a window: the rows aren't shown, and the list is loaded again once the outline rests.
+        rebuildWindowList(rows: picks)
         workspace.needsLayout = true
         workspace.layoutSubtreeIfNeeded()
     }
@@ -1048,7 +1058,7 @@ final class OverlayController: NSObject, NSMenuDelegate, NSSearchFieldDelegate, 
         }
     }
 
-    private func rebuildWindowList() {
+    private func rebuildWindowList(rows: Bool = true) {
         guard let list, let workspace else { return }
         for view in list.arrangedSubviews { list.removeArrangedSubview(view); view.removeFromSuperview() }
         let menu = workspace.apps.menu ?? NSMenu()
@@ -1074,7 +1084,7 @@ final class OverlayController: NSObject, NSMenuDelegate, NSSearchFieldDelegate, 
             menu.addItem(item)
         }
         menu.addItem(.separator())
-        for window in visibleWindows {
+        for window in rows ? visibleWindows : [] {
             let button = WindowChoiceButton(title: window.displayName, target: self, action: #selector(windowClicked))
             button.frame = CGRect(x: 0, y: 0, width: max(1, workspace.bounds.width - 32), height: WindowPickerLayout.rowHeight)
             button.identity = window.identity

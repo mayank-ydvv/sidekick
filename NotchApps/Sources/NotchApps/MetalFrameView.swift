@@ -52,22 +52,9 @@ final class MetalFrameView: MTKView, MTKViewDelegate {
     private let transparent: Bool
 
     static func make(frame: CGRect, transparent: Bool = false) throws -> MetalFrameView {
-        guard let device = MTLCreateSystemDefaultDevice(),
-              let queue = device.makeCommandQueue() else {
-            throw RendererError.metalUnavailable
-        }
-        let library = try device.makeLibrary(source: Self.shader, options: nil)
-        guard let vertex = library.makeFunction(name: "dropyVertex"),
-              let fragment = library.makeFunction(name: "dropyFragment") else {
-            throw RendererError.shaderUnavailable
-        }
-        let descriptor = MTLRenderPipelineDescriptor()
-        descriptor.vertexFunction = vertex
-        descriptor.fragmentFunction = fragment
-        descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
-        let pipeline = try device.makeRenderPipelineState(descriptor: descriptor)
-        return MetalFrameView(frame: frame, metalDevice: device,
-                              commandQueue: queue, pipeline: pipeline, transparent: transparent)
+        let drawing = try FrameDrawing.shared.get()
+        return MetalFrameView(frame: frame, metalDevice: drawing.device,
+                              commandQueue: drawing.queue, pipeline: drawing.pipeline, transparent: transparent)
     }
 
     private init(frame: CGRect, metalDevice: MTLDevice,
@@ -301,7 +288,7 @@ final class MetalFrameView: MTKView, MTKViewDelegate {
         case shaderUnavailable
     }
 
-    private static let shader = """
+    fileprivate static let shader = """
     #include <metal_stdlib>
     using namespace metal;
     struct DropyVertex { float4 position [[position]]; float2 uv; };
@@ -317,4 +304,32 @@ final class MetalFrameView: MTKView, MTKViewDelegate {
         return image.sample(sampleFilter, in.uv);
     }
     """
+}
+
+/// What every frame view draws with. Compiling the shader takes tens of milliseconds, so it happens once, not on
+/// every opening. All three are safe to share between threads.
+struct FrameDrawing: @unchecked Sendable {
+    let device: MTLDevice
+    let queue: MTLCommandQueue
+    let pipeline: MTLRenderPipelineState
+
+    static let shared = Result { try FrameDrawing() }
+
+    private init() throws {
+        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
+            throw MetalFrameView.RendererError.metalUnavailable
+        }
+        let library = try device.makeLibrary(source: MetalFrameView.shader, options: nil)
+        guard let vertex = library.makeFunction(name: "dropyVertex"),
+              let fragment = library.makeFunction(name: "dropyFragment") else {
+            throw MetalFrameView.RendererError.shaderUnavailable
+        }
+        let descriptor = MTLRenderPipelineDescriptor()
+        descriptor.vertexFunction = vertex
+        descriptor.fragmentFunction = fragment
+        descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
+        self.device = device
+        self.queue = queue
+        pipeline = try device.makeRenderPipelineState(descriptor: descriptor)
+    }
 }

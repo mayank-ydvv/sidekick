@@ -37,7 +37,7 @@ protocol OverlaySessionHost: AnyObject {
     func layoutSelectedWindow()
     /// Moves the overlay's body (screen coordinates) with the window area inside it.
     func applyLayout(body: CGRect, preview: CGRect, animated: Bool)
-    func morphClosed(_ panel: OverlayPanel, backdrop: MorphBackdropView?, content: NSView?)
+    func morphClosed(_ panel: OverlayPanel, backdrop: MorphBackdropView?, content: NSView?, sharp: Bool)
     func removeSessionWatchers()
     func reloadListKeepingState()
     func showNote(_ message: String)

@@ -165,11 +165,14 @@ enum OverlayMotion {
 
     /// Brings the content in: focus, scale and opacity together, from the point the
     /// overlay grows out of (the top center at the notch).
+    ///
+    /// `sharp` leaves the blur out. A blur makes Core Animation draw the whole overlay inside this app, so the motion
+    /// waits for everything else the app does. Around a real window only an icon and two buttons would show it.
     static func revealContent(_ view: NSView, motion: ContentMotion? = nil, slowdown: Double = slowdown,
-                              position: OverlayPosition = .notch) {
+                              position: OverlayPosition = .notch, sharp: Bool = false) {
         guard let layer = view.layer else { return }
         let parts = view.subviews.compactMap { subview in subview.layer.map { ($0, subview.frame) } }
-        reveal(layer, parts: parts, bounds: view.bounds, motion: motion ?? content, slowdown: slowdown,
+        reveal(layer, parts: parts, bounds: view.bounds, motion: Self.motion(motion ?? content, sharp: sharp), slowdown: slowdown,
                position: position) {
             view.layerUsesCoreImageFilters = true
         }
@@ -183,11 +186,18 @@ enum OverlayMotion {
     }
 
     /// Takes the content away before the outline closes over it.
-    static func hideContent(_ view: NSView, motion: ContentMotion? = nil, position: OverlayPosition = .notch) {
+    static func hideContent(_ view: NSView, motion: ContentMotion? = nil, position: OverlayPosition = .notch, sharp: Bool = false) {
         guard let layer = view.layer else { return }
-        hide(layer, bounds: view.bounds, motion: motion ?? content, position: position) {
+        hide(layer, bounds: view.bounds, motion: Self.motion(motion ?? content, sharp: sharp), position: position) {
             view.layerUsesCoreImageFilters = true
         }
+    }
+
+    private static func motion(_ motion: ContentMotion, sharp: Bool) -> ContentMotion {
+        guard sharp else { return motion }
+        var motion = motion
+        motion.blurRadius = 0
+        return motion
     }
 
     // MARK: Content, on layers (shared with the Animation Studio's preview)
