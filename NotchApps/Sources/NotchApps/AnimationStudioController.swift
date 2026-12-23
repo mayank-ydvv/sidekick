@@ -47,8 +47,11 @@ final class AnimationStudioController: NSObject, NSWindowDelegate {
         if self.window != nil { window.setFrame(frame, display: false) }
         window.title = "\(animation.name.lowercased()) · animation studio"
         if self.window == nil {
-            window.setContentSize(CGSize(width: 1120, height: 760))
-            window.center()
+            // Where it was last time, or in the middle.
+            if !window.setFrameUsingName(window.frameAutosaveName) {
+                window.setContentSize(CGSize(width: 1120, height: 760))
+                window.center()
+            }
         }
         self.window = window
         window.makeKeyAndOrderFront(nil)
@@ -76,6 +79,8 @@ final class AnimationStudioController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         model?.saveNow()
+        // The view stays in the closed window, and would go on playing there.
+        model?.loop = false
         DispatchQueue.main.async { [weak self] in self?.onVisibilityChange?() }
     }
 }

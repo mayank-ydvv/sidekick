@@ -559,5 +559,6 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
   - Chat: a reply no longer shows up in another chat when you switch while it's being written. Pictures from a browser can be pasted and dropped. A reply that was cut off says so.
   - Routines and timers: "every day at 9am" and "every monday at 8:00" work, no minute is skipped, and timers and morning suggestions are right after the Mac slept.
   - Notch: the low battery alert no longer misses its moment, the resize arrows don't stay behind, calendar events load without holding up the notch, and calls are noticed with headphones connected later.
+  - Apps in the notch: when an app stops answering while its window is moving back, Sidekick now finishes the move once it answers. The animation studio stops playing when you close it, and opens where you left it.
   - Shortcuts: closing settings while recording a shortcut no longer switches all of Sidekick's keys off.
   - Your files: changes you make by hand to your memory files are kept, a notes page, saved keys or quick notes that can't be read are set aside instead of overwritten, a new skill never replaces one with the same name, and deleted skills and your buddies' files go to the Trash.

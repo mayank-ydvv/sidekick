@@ -175,6 +175,16 @@ enum WindowPlacer {
             restoring.applicationConfirmed = false
             do { try journal.upsert(restoring) }
             catch { return .deferred(.journalWriteFailed(String(describing: error))) }
+            // Failed halfway while Sidekick is still running: where the window is now is its own doing. Recorded as
+            // such, or the next try would take it for a move by the person and leave the window there.
+            func halfway(_ reason: String) -> RestoreOutcome {
+                if let window, let now = try? readState(window, identity: entry.identity) {
+                    restoring.applied = now
+                    restoring.applicationConfirmed = true
+                    try? journal.upsert(restoring)
+                }
+                return .deferred(.applyFailed(reason))
+            }
             do {
                 if unhide { NSRunningApplication(processIdentifier: entry.identity.processID)?.unhide() }
                 if unminimize || frame != nil {
@@ -187,19 +197,19 @@ enum WindowPlacer {
                 let target: WindowPlacementState
                 switch planned {
                 case .restore(let state), .restoreOnFallbackDisplay(let state): target = state
-                default: return .deferred(.applyFailed("invalidRestoreTarget"))
+                default: return halfway("invalidRestoreTarget")
                 }
                 if target.isMinimized {
-                    guard let window else { return .deferred(.applyFailed("windowElementUnavailable")) }
+                    guard let window else { return halfway("windowElementUnavailable") }
                     try setMinimized(true, window: window)
                 }
                 if target.isAppHidden {
                     guard NSRunningApplication(processIdentifier: entry.identity.processID)?.hide() == true else {
-                        return .deferred(.applyFailed("couldNotRestoreHiddenState"))
+                        return halfway("couldNotRestoreHiddenState")
                     }
                 }
             } catch {
-                return .deferred(.applyFailed(String(describing: error)))
+                return halfway(String(describing: error))
             }
         }
         // An unconfirmed move stays for explicit recovery.
