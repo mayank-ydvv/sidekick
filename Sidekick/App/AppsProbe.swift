@@ -1,10 +1,11 @@
 import AppKit
+import Carbon.HIToolbox
 import NotchApps
 
 /// `-appsProbe <bundle id>`: opens that app in the notch of the real, running Sidekick, checks where its window went,
 /// closes it and checks that the window is back exactly where it was. Meant for a throwaway app with one window.
 /// With `-appsProbeStep crash` it kills Sidekick halfway instead; the next start has to put the window back.
-/// With `-appsProbeStep quit` it quits halfway.
+/// With `-appsProbeStep quit` it quits halfway. `keys` presses the real shortcuts with your own settings.
 @MainActor
 enum AppsProbe {
     static func run(env: AppEnvironment, bundleID: String) async {
@@ -18,6 +19,7 @@ enum AppsProbe {
         say("before: \(home)")
         if step == "look" { say("waiting to go back: \(env.apps.windowsWaiting)"); exit(0) }
 
+        if step == "keys" { await keys(env, app, home, bundleID, say); exit(0) }
         if step == "full" { await overFullScreen(env, app, home, bundleID, say); exit(0) }
         if step == "hidden" { await hiddenScreen(env, app, home, bundleID, say); exit(0) }
 
@@ -44,6 +46,56 @@ enum AppsProbe {
             say("round \(round): back \(back.map(String.init(describing:)) ?? "gone") same \(back == home), notch aside \(env.notch.appInNotch), waiting \(env.apps.windowsWaiting)")
         }
         exit(0)
+    }
+
+    /// Presses the shortcut you chose, then ⌃⌘1, as a keyboard would, so the whole way from the key to the window is
+    /// checked. The test app has to be in front: the shortcut opens the app used last.
+    private static func keys(_ env: AppEnvironment, _ app: NSRunningApplication, _ home: CGRect, _ id: String, _ say: (String) -> Void) async {
+        let mine = env.settings.data.apps
+        say("switched on \(mine.on), shortcut \(mine.chord.symbols), listening for keys \(env.hotkeys.isRunning), "
+            + "keys blocked by a password field \(IsSecureEventInputEnabled()), in front \(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "-")")
+        func press(_ c: KeyChord) {
+            let source = CGEventSource(stateID: .hidSystemState)
+            var flags: CGEventFlags = []
+            if c.modifiers.contains(.option) { flags.insert(.maskAlternate) }
+            if c.modifiers.contains(.control) { flags.insert(.maskControl) }
+            if c.modifiers.contains(.command) { flags.insert(.maskCommand) }
+            if c.modifiers.contains(.shift) { flags.insert(.maskShift) }
+            for down in [true, false] {
+                let e = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(c.keyCode), keyDown: down)
+                e?.flags = flags
+                e?.post(tap: .cghidEventTap)
+            }
+        }
+        func state(_ wanted: [String], _ seconds: Double) async -> String {
+            let t = Date()
+            var now = ""
+            while Date().timeIntervalSince(t) < seconds {
+                now = env.apps.stateForProbe?.state ?? "none"
+                if wanted.contains(now) || now.hasPrefix("failed") { break }
+                await sleep(0.02)
+            }
+            return "\(now) after \(Int(Date().timeIntervalSince(t) * 1000)) ms"
+        }
+        var on = mine
+        on.on = true
+        on.favorites = [id]
+        env.settings.data.apps = on
+        env.applyHotkeys()
+        await sleep(0.5)
+        for (name, chord) in [("shortcut", on.chord), ("⌃⌘1", KeyChord(keyCode: kVK_ANSI_1, modifiers: [.control, .command]))] {
+            press(chord)
+            say("\(name): \(await state(["docked", "live", "viewing"], 8))")
+            await sleep(0.8)
+            say("\(name): window \(frame(app).map(String.init(describing:)) ?? "gone")")
+            press(chord)
+            say("\(name) again: \(await state(["closed"], 4))")
+            await sleep(1.2)
+            say("\(name): back \(frame(app) == home), waiting \(env.apps.windowsWaiting)")
+        }
+        env.settings.data.apps = mine
+        env.applyHotkeys()
+        await sleep(0.5)
     }
 
     /// The hidden screen: a favorite kept ready waits there, Sidekick's own parts don't notice it, a video removes it,

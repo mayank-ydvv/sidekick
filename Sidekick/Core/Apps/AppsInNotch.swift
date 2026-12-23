@@ -142,6 +142,7 @@ final class AppsInNotch {
     func handle(_ chord: KeyChord) -> Bool {
         guard let action = settings.data.apps.action(for: chord) else { return false }
         start()
+        Log.hotkeys.info("apps in the notch: \(chord.symbols, privacy: .public)")
         switch action {
         case .toggle: engine?.toggle()
         case .favorite(let id): engine?.open(id)
