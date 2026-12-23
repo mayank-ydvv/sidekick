@@ -356,9 +356,10 @@ final class NotchController {
         guard show == panelHidden else { return }
         panelHidden = !show
         Log.app.notice("notch \(show ? "shown" : "hidden", privacy: .public)")
-        // The window is never taken off screen: hidden means transparent and click-through. Ordering it out and back
-        // in during a full-screen switch can pin it to a single Space, where it then "opens" out of sight.
-        panel.ignoresMouseEvents = !show
+        // The window is never taken off screen: hidden means transparent, which lets clicks through too. Ordering it out
+        // and back in during a full-screen switch can pin it to a single Space, where it then "opens" out of sight.
+        // (Never set ignoresMouseEvents, not even to false: from then on the clear parts beside the notch take clicks
+        // meant for the menu bar, for as long as the window lives.)
         if !show { dwell?.cancel(); dwell = nil }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = show ? 0.2 : 0.25
@@ -399,7 +400,6 @@ final class NotchController {
         fresh.contentView = view
         fresh.setFrame(old.frame, display: false)
         fresh.alphaValue = panelHidden ? 0 : 1
-        fresh.ignoresMouseEvents = panelHidden
         fresh.orderFrontRegardless()
         old.orderOut(nil)
         panel = fresh

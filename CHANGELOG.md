@@ -542,3 +542,6 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 
 ## 0.20.4 — The camera mirror is the right way round
 - Fixed the camera mirror showing you the wrong way round the first time you opened it after starting Sidekick. It now always works like a real mirror. Photos you take with it are still saved the normal way round, so text in them is readable.
+
+## Unreleased
+- Fixed menu bar items right beside the notch not taking clicks after a full-screen video had hidden the notch once. It stayed that way until Sidekick restarted.
