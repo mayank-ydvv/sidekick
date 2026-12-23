@@ -13,6 +13,10 @@ struct AppsInNotchSettings: Codable, Equatable {
     var opensLastApp = true
     var size: NotchAppsOptions.Size = .medium
     var closing: NotchAppsOptions.Closing = .clickOutside
+    /// Also opens windows that are on another desktop, through a hidden screen.
+    var otherDesktops = true
+    /// Favorites wait on the hidden screen between openings.
+    var keepsReady = false
 
     init() {}
 
@@ -26,6 +30,8 @@ struct AppsInNotchSettings: Codable, Equatable {
         if let v = try? c.decodeIfPresent(Bool.self, forKey: .opensLastApp) { opensLastApp = v }
         if let v = try? c.decodeIfPresent(NotchAppsOptions.Size.self, forKey: .size) { size = v }
         if let v = try? c.decodeIfPresent(NotchAppsOptions.Closing.self, forKey: .closing) { closing = v }
+        if let v = try? c.decodeIfPresent(Bool.self, forKey: .otherDesktops) { otherDesktops = v }
+        if let v = try? c.decodeIfPresent(Bool.self, forKey: .keepsReady) { keepsReady = v }
     }
 
     // MARK: Keys
@@ -64,7 +70,7 @@ struct AppsInNotchSettings: Codable, Equatable {
 
     var options: NotchAppsOptions {
         NotchAppsOptions(favorites: favorites, opensLastApp: opensLastApp, size: size, closing: closing,
-                         favoriteKeys: Self.favoriteModifiers.symbols)
+                         otherDesktops: otherDesktops, keepsReady: keepsReady, favoriteKeys: Self.favoriteModifiers.symbols)
     }
 }
 
@@ -90,7 +96,7 @@ final class AppsInNotch {
     func sync() {
         let s = settings.data.apps
         if s.on {
-            if let engine { engine.apply(s.options) } else { start() }
+            if let engine, !engine.needsRestart(for: s.options) { engine.apply(s.options) } else { stop(); start() }
         } else if let engine {
             engine.stop()
             self.engine = nil
@@ -101,9 +107,9 @@ final class AppsInNotch {
         if settings.data.apps.on || NotchApps.hasWindowsToPutBack { start() }
     }
 
-    private func start() {
+    private func start(_ options: NotchAppsOptions? = nil) {
         guard engine == nil else { return }
-        let e = NotchApps(options: settings.data.apps.options)
+        let e = NotchApps(options: options ?? settings.data.apps.options)
         e.onOpen = { [weak self] in self?.onOpen?() }
         e.onClose = { [weak self] in self?.onClose?() }
         engine = e
@@ -140,7 +146,14 @@ final class AppsInNotch {
     }
 
     /// Probes open a test app without touching the switch in settings.
+    func probe(options: NotchAppsOptions) {
+        stop()
+        start(options)
+    }
+
     func openForProbe(_ bundleID: String) { start(); engine?.open(bundleID) }
+
+    var hiddenScreenForProbe: (ready: Bool, occupied: Bool) { engine?.hiddenScreenForProbe ?? (false, false) }
 
     var stateForProbe: (state: String, windowID: UInt32?, panel: CGRect?)? { engine?.stateForProbe }
 }

@@ -22,7 +22,7 @@ final class CommandCardController {
     }
 
     func show() {
-        let screen = NSScreen.main ?? NSScreen.screens[0]
+        let screen = NSScreen.focused
         let top = screen.frame.maxY - max(screen.safeAreaInsets.top, NSStatusBar.system.thickness) - 6
         let x = WindowManager.offscreen ? -20000 : screen.frame.midX - Self.size.width / 2
         panel.setFrameOrigin(CGPoint(x: x, y: top - Self.size.height))

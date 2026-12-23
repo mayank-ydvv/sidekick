@@ -1,4 +1,5 @@
 import AppKit
+import NotchApps
 import ScreenCaptureKit
 import UniformTypeIdentifiers
 import ImageIO
@@ -53,12 +54,12 @@ actor ScreenCapturer {
     func captureForReading() async throws -> CGImage {
         let displayID = await MainActor.run { () -> CGDirectDisplayID? in
             let mouse = NSEvent.mouseLocation
-            let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
-            return screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+            let screen = NSScreen.real(at: mouse) ?? NSScreen.focused
+            return screen.displayID
         }
         cachedContent = nil
         let content = try await content()
-        guard let display = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first else {
+        guard let display = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first(where: { !HiddenScreens.contains($0.displayID) }) else {
             throw CaptureError.noDisplay
         }
         let config = SCStreamConfiguration()
@@ -75,9 +76,9 @@ actor ScreenCapturer {
         // Gather main-thread state first.
         let info = await MainActor.run { () -> (CGDirectDisplayID?, CGRect, CGPoint, NSRunningApplication?) in
             let mouse = NSEvent.mouseLocation
-            let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
-            let id = screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
-            return (id, screen?.frame ?? .zero, mouse, NSWorkspace.shared.frontmostApplication)
+            let screen = NSScreen.real(at: mouse) ?? NSScreen.focused
+            let id = screen.displayID
+            return (id, screen.frame, mouse, NSWorkspace.shared.frontmostApplication)
         }
         let (displayID, frame, mouse, app) = info
 
@@ -88,7 +89,7 @@ actor ScreenCapturer {
         // list taken before they existed would let them cover what's behind them in the screenshot.
         cachedContent = nil
         let content = try await content()
-        guard let display = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first else {
+        guard let display = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first(where: { !HiddenScreens.contains($0.displayID) }) else {
             throw CaptureError.noDisplay
         }
         let filter = Self.filterExcludingSidekick(display: display, content: content)

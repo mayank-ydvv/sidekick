@@ -40,8 +40,8 @@ final class CursorBubble {
 
     /// Keeps the bubble next to the buddy as it moves.
     func place(anchor: CGPoint, duration: TimeInterval) {
-        let screen = NSScreen.screens.first { NSMouseInRect(anchor, $0.frame, false) } ?? NSScreen.main
-        let vf = screen?.visibleFrame ?? .zero
+        let screen = NSScreen.real(at: anchor) ?? NSScreen.focused
+        let vf = screen.visibleFrame
         // Right of the buddy, top-aligned with it.
         var origin = CGPoint(x: anchor.x + 34, y: anchor.y - Self.size.height + 4)
         if origin.x + Self.size.width > vf.maxX { origin.x = anchor.x - 10 - Self.size.width }

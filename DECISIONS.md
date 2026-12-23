@@ -134,3 +134,4 @@ Simplest-robust choices made where the spec was ambiguous or the environment for
 - **One window opens without asking.** Dropy asks which window to use when the one it remembered is gone. With a single window there is nothing to choose.
 - **Swift 5 mode, like the app.** Swift 6 mode generates callback helpers with the same names but another layout. The linker keeps one of each, and the app crashed a second after starting while every test passed. The build now refuses that mix.
 - **`build.sh install` starts what it installed** and puts the previous copy back if it doesn't stay open.
+- **The hidden screen** is a virtual display from private CoreGraphics classes (`CGVirtualDisplay`), the only way to reach a window on another desktop. It could stop working with a macOS update; then only that part does. macOS lists it like any screen, so Sidekick's own code uses `NSScreen.real`, `.focused` and `.notched` (`RealScreens.swift`), never `NSScreen.screens` or `.main`.

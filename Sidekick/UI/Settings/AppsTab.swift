@@ -54,6 +54,24 @@ struct AppsTab: View {
                     }
                 }
                 favorites
+                Section {
+                    Toggle(isOn: $s.data.apps.otherDesktops) {
+                        Text("open apps from other desktops")
+                        Text("uses a hidden screen while it's needed. netflix and other protected video won't play next to one, so sidekick removes it when a video starts and doesn't make one while you're watching.")
+                    }
+                    Toggle(isOn: $s.data.apps.keepsReady) {
+                        Text("keep favorites ready")
+                        Text("the favorite you used last waits on the hidden screen, so it opens faster. a screenshot of all screens then also saves a black picture.")
+                    }
+                    .disabled(!s.data.apps.otherDesktops || s.data.apps.favorites.isEmpty)
+                } header: {
+                    Text("other desktops")
+                } footer: {
+                    if s.data.apps.otherDesktops, NotchApps.desktopsAreShared {
+                        Label("this needs “displays have separate spaces” (system settings → desktop & dock).", systemImage: "exclamationmark.triangle")
+                            .font(.caption).foregroundStyle(Theme.warning)
+                    }
+                }
             }
         }
         .formStyle(.grouped)

@@ -309,8 +309,8 @@ final class DictationHUD {
     }
 
     func show() {
-        let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
-        let vf = screen?.visibleFrame ?? .zero
+        let screen = NSScreen.real(at: NSEvent.mouseLocation) ?? NSScreen.focused
+        let vf = screen.visibleFrame
         panel.setFrameOrigin(CGPoint(x: vf.midX - Self.size.width / 2, y: vf.minY + 28))
         panel.alphaValue = 1
         panel.orderFrontRegardless()

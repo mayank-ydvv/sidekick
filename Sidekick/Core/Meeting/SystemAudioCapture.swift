@@ -1,6 +1,7 @@
 import CoreMedia
 import Foundation
 import os
+import NotchApps
 import ScreenCaptureKit
 
 /// The Mac's sound output (the other people on a call), as 16 kHz mono Float32. Uses ScreenCaptureKit, so it's
@@ -17,7 +18,7 @@ final class SystemAudioCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unc
     func start() async throws {
         guard stream == nil else { return }
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        guard let display = content.displays.first else { throw ScreenCapturer.CaptureError.noDisplay }
+        guard let display = content.displays.first(where: { !HiddenScreens.contains($0.displayID) }) else { throw ScreenCapturer.CaptureError.noDisplay }
         let filter = ScreenCapturer.filterExcludingSidekick(display: display, content: content)
         let config = SCStreamConfiguration()
         config.capturesAudio = true

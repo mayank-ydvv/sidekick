@@ -12,17 +12,27 @@ public struct NotchAppsOptions: Equatable, Sendable {
     public var opensLastApp: Bool
     public var size: Size
     public var closing: Closing
+    /// Brings windows over from other desktops, through a hidden screen that exists only while it's needed.
+    public var otherDesktops: Bool
+    /// Keeps a favorite's window on the hidden screen between openings, so it opens faster and anywhere.
+    public var keepsReady: Bool
     /// How the number keys look in the window menu ("⌃⌘").
     public var favoriteKeys: String
 
     public init(favorites: [String] = [], opensLastApp: Bool = true, size: Size = .medium,
-                closing: Closing = .clickOutside, favoriteKeys: String = "⌃⌘") {
+                closing: Closing = .clickOutside, otherDesktops: Bool = true, keepsReady: Bool = false,
+                favoriteKeys: String = "⌃⌘") {
         self.favorites = favorites
         self.opensLastApp = opensLastApp
         self.size = size
         self.closing = closing
+        self.otherDesktops = otherDesktops
+        self.keepsReady = keepsReady
         self.favoriteKeys = favoriteKeys
     }
+
+    /// The hidden screen stays between openings only for favorites kept ready.
+    var keepsHiddenScreen: Bool { otherDesktops && keepsReady && !favorites.isEmpty }
 
     func apply(to value: inout DropyPreferences) {
         value.favorites = favorites.map { FavoriteApp(bundleIdentifier: $0) }
@@ -39,6 +49,7 @@ public struct NotchAppsOptions: Equatable, Sendable {
         case .pointerLeaves: .pointerLeave
         case .onlyMe: .manual
         }
+        value.keepsPinnedAppReady = keepsHiddenScreen
         value.favoriteShortcutsEnabled = true
         // Only the notch, and never the person's Dock.
         value.position = .notch
@@ -58,7 +69,13 @@ public final class NotchApps {
     private let recovery: PlacementRecovery
     private let videoActivity = VideoActivity()
     private let overlay: OverlayController
+    /// The hidden screen; nil when it's switched off or this macOS can't make one.
+    private let stage: Stage?
+    private var stageCheck: RepeatingTimer?
+    private var stageIdleSince: Date?
     private var running = false
+    /// What it was started with, or changed to since.
+    public private(set) var options: NotchAppsOptions
 
     /// The overlay opened / started closing.
     public var onOpen: (() -> Void)?
@@ -69,7 +86,12 @@ public final class NotchApps {
         preferences.update { options.apply(to: &$0) }
         journal = PlacementJournal()
         recovery = PlacementRecovery(journal: journal)
-        overlay = OverlayController(preferences: preferences, journal: journal, stage: nil)
+        self.options = options
+        stage = options.otherDesktops && Stage.isSupported ? Stage() : nil
+        overlay = OverlayController(preferences: preferences, journal: journal, stage: stage)
+        stage?.onLost = { [weak self] in self?.overlay.stageLost() }
+        stage?.mayStart = { [weak self] in self?.overlay.allowsStage ?? false }
+        videoActivity.onPlaybackStarted = { [weak self] in self?.videoStarted() }
         overlay.videoActivity = videoActivity
         overlay.favoriteKeys = options.favoriteKeys
         overlay.onOpen = { [weak self] in self?.onOpen?() }
@@ -93,17 +115,62 @@ public final class NotchApps {
         running = true
         videoActivity.start()
         recovery.start()
+        if stage != nil {
+            stageCheck = RepeatingTimer(interval: 2) { [weak self] in self?.retireStageIfIdle() }
+        }
+        keepStageIfWanted()
     }
 
     /// Closes, puts every window back and lets go of everything. Also what quitting calls.
     public func stop() {
         guard running else { return }
         running = false
+        stageCheck = nil
         videoActivity.stop()
         overlay.shutdown()
         recovery.stop()
         // What can't be put back now (an app that isn't answering) stays on record for the next start.
         journal.restoreAll()
+        // Last: the windows that were on it have been moved back by now; wait for the moves to land.
+        if let stage, stage.isReady {
+            stage.waitUntilEmpty()
+            stage.stop()
+        }
+    }
+
+    // MARK: The hidden screen
+
+    /// Whether "displays have separate spaces" is off in System Settings, which leaves the hidden screen no desktop.
+    public static var desktopsAreShared: Bool { Spaces.displaysShareSpaces }
+
+    private func keepStageIfWanted() {
+        guard running, let stage, options.keepsHiddenScreen, WindowPlacer.isTrusted else { return }
+        Task { await stage.start() }
+    }
+
+    /// macOS treats it as a real screen (a full-screen screenshot saves a black picture of it too), so it's made when
+    /// an opening needs it and removed a few seconds after nothing uses it.
+    private func retireStageIfIdle() {
+        guard let stage, stage.isReady, !options.keepsHiddenScreen, !overlay.needsStage, !stage.isOccupied else {
+            stageIdleSince = nil
+            return
+        }
+        let since = stageIdleSince ?? Date()
+        stageIdleSince = since
+        guard Date().timeIntervalSince(since) >= 6 else { return }
+        stageIdleSince = nil
+        NSLog("notch apps: stage: removed after being unused")
+        stage.stop()
+    }
+
+    /// Protected video (Netflix, Prime Video…) refuses to play while a screen without copy protection is connected,
+    /// and this is one. So when a video starts it goes, after putting back any window that waits on it.
+    private func videoStarted() {
+        guard let stage, stage.isReady, overlay.state == .closed else { return }
+        overlay.releaseStagedWindows()
+        stage.waitUntilEmpty()
+        NSLog("notch apps: stage: removed, a video started playing")
+        stage.stop()
     }
 
     // MARK: Opening
@@ -129,11 +196,16 @@ public final class NotchApps {
         if isOpen { overlay.close() }
     }
 
+    /// Switching the hidden screen on or off needs a fresh start: `stop()` and make a new one.
+    public func needsRestart(for new: NotchAppsOptions) -> Bool { new.otherDesktops != options.otherDesktops }
+
     public func apply(_ options: NotchAppsOptions) {
+        self.options = options
         preferences.update { options.apply(to: &$0) }
         overlay.favoriteKeys = options.favoriteKeys
         overlay.dockingPreferencesChanged()
         overlay.pinnedAppChanged()
+        keepStageIfWanted()
     }
 
     // MARK: Putting windows back
@@ -161,6 +233,8 @@ public final class NotchApps {
     // MARK: For probes
 
     /// The overlay's state by name, and the window it holds.
+    public var hiddenScreenForProbe: (ready: Bool, occupied: Bool) { (stage?.isReady ?? false, stage?.isOccupied ?? false) }
+
     public var stateForProbe: (state: String, windowID: UInt32?, panel: CGRect?) {
         (overlay.state.diagnosticName, overlay.selectedIdentity?.windowID, overlay.panel?.frame)
     }

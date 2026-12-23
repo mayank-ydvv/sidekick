@@ -24,7 +24,7 @@ final class AgentCardController {
     }
 
     func show() {
-        let screen = NSScreen.main ?? NSScreen.screens[0]
+        let screen = NSScreen.focused
         let vf = screen.visibleFrame
         panel.setFrameOrigin(CGPoint(x: vf.maxX - Self.size.width - 12, y: vf.maxY - Self.size.height - 8))
         panel.orderFrontRegardless()

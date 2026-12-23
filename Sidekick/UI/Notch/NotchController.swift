@@ -431,7 +431,7 @@ final class NotchController {
     func content() -> AnyView { makeContent(self) }
 
     static func preferredScreen() -> NSScreen {
-        NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main ?? NSScreen.screens[0]
+        NSScreen.notched
     }
 
     func start() {
@@ -454,7 +454,12 @@ final class NotchController {
         watchFullscreen()
     }
 
+    private var layout = NSScreen.realLayout
+
     private func screensChanged() {
+        let now = NSScreen.realLayout
+        guard now != layout else { return }   // only the hidden display came or went
+        layout = now
         screen = Self.preferredScreen()
         geometry = NotchGeometry.forScreen(screen)
         ui.notch = geometry.rect.size

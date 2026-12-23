@@ -62,7 +62,7 @@ final class OverlayController {
     func start() {
         rebuildWindows()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.rebuildWindows() }
+            MainActor.assumeIsolated { self?.screensChanged() }
         }
         let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
         if let g = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] _ in
@@ -93,9 +93,18 @@ final class OverlayController {
 
     // MARK: Windows
 
+    var windowCountForProbe: Int { windows.count }
+    private var layout: [ScreenLayout] = []
+
+    private func screensChanged() {
+        guard NSScreen.realLayout != layout else { return }   // only the hidden display came or went
+        rebuildWindows()
+    }
+
     private func rebuildWindows() {
+        layout = NSScreen.realLayout
         windows.forEach { $0.orderOut(nil) }
-        windows = NSScreen.screens.map { OverlayWindow(screen: $0) }
+        windows = NSScreen.real.map { OverlayWindow(screen: $0) }
         for w in windows {
             w.onInk = { [weak self, weak w] phase, p in
                 guard let self, let w else { return }
@@ -145,7 +154,7 @@ final class OverlayController {
 
     private func restPoint() -> CGPoint {
         if settings.data.dockBuddy {
-            let screen = NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main ?? NSScreen.screens[0]
+            let screen = NSScreen.notched
             let inset = max(screen.safeAreaInsets.top, NSStatusBar.system.thickness)
             // Tip sits just under the notch / menu bar at top-center.
             return CGPoint(x: screen.frame.midX - 6, y: screen.frame.maxY - inset - 4)

@@ -116,6 +116,7 @@ final class Stage {
         display = object
         let id = DropyStageDisplayID(object)
         ownedDisplayIDs.insert(id)
+        HiddenScreens.add(id)
         // macOS reports a new display asynchronously; once it took over 3 s (spike S1).
         // Wait for the report rather than assume.
         for _ in 0..<160 {

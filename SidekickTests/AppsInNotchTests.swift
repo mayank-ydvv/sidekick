@@ -1,4 +1,5 @@
 import Carbon.HIToolbox
+import NotchApps
 import XCTest
 @testable import Sidekick
 
@@ -52,6 +53,26 @@ final class AppsInNotchTests: XCTestCase {
         var all = SettingsData()
         all.apps = s
         XCTAssertEqual(try JSONDecoder().decode(SettingsData.self, from: JSONEncoder().encode(all)).apps, s)
+    }
+
+    func testHiddenScreenStaysOnlyForFavoritesKeptReady() {
+        var s = on(["com.example.one"])
+        XCTAssertTrue(s.options.otherDesktops)
+        XCTAssertFalse(s.options.keepsReady, "made only when needed unless asked for")
+        s.keepsReady = true
+        let engine = s.options
+        XCTAssertTrue(engine.keepsReady)
+        // Switched off, nothing asks for one, whatever else is set.
+        s.otherDesktops = false
+        XCTAssertFalse(s.options.otherDesktops)
+    }
+
+    @MainActor func testRealScreensLeaveOutTheHiddenOne() {
+        // No hidden screen here: every screen counts, and none is mistaken for it.
+        XCTAssertEqual(NSScreen.real.count, NSScreen.screens.count)
+        XCTAssertEqual(NSScreen.realLayout.count, NSScreen.screens.count)
+        XCTAssertTrue(NSScreen.screens.allSatisfy { !HiddenScreens.contains($0.displayID ?? 0) })
+        XCTAssertTrue(NSScreen.focused.isReal)
     }
 
     func testVoice() {

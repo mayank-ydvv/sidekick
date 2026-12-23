@@ -14,6 +14,8 @@ final class OverlayController: NSObject, NSMenuDelegate, NSSearchFieldDelegate, 
     private var native: NativeSession!
     /// Over a full-screen app: the window stays on the Stage and is streamed.
     private var live: LiveSession?
+    /// Whether a window may be used over another app's full screen (streamed); otherwise that is view only.
+    var allowsLive = false
     /// Where Live mode shows the app, global top-left (development drivers).
     var liveCast: CGRect? { live?.cast }
     private var workspaceObservers: [NotificationObservation] = []
@@ -1200,7 +1202,7 @@ final class OverlayController: NSObject, NSMenuDelegate, NSSearchFieldDelegate, 
             .uint32Value ?? CGMainDisplayID()
         return SessionConditions(interaction: preferences.value.interaction, accessibilityTrusted: WindowPlacer.isTrusted,
                                  fullScreenInFront: Spaces.currentIsFullScreen(on: display),
-                                 stageAvailable: stage != nil && !Spaces.displaysShareSpaces, isPinned: isPinned)
+                                 stageAvailable: allowsLive && stage != nil && !Spaces.displaysShareSpaces, isPinned: isPinned)
     }
 
     /// Docking is not possible for this window; show the live preview instead.

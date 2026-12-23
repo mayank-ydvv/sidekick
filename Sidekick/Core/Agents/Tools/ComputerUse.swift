@@ -278,7 +278,8 @@ final class ControlBanner {
             p.contentView = label
             panel = p
         }
-        guard let panel, let screen = NSScreen.main else { return }
+        guard let panel else { return }
+        let screen = NSScreen.focused
         panel.setFrameOrigin(CGPoint(x: screen.frame.midX - 150, y: screen.visibleFrame.maxY - 40))
         panel.orderFrontRegardless()
     }
