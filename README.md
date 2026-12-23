@@ -223,7 +223,7 @@ cd sidekick
 open /Applications/Sidekick.app
 ```
 
-On first launch, onboarding asks for **Microphone, Screen Recording, Accessibility and Input Monitoring** and an AI key
+On first launch, onboarding asks for **Microphone, Screen Recording and Accessibility** (Input Monitoring is optional) and an AI key
 (Groq, OpenRouter or Gemini — stored in a private file only your account can read), and downloads the Whisper model. Calendar & Reminders access can be granted in Settings.
 
 ### Releasing (maintainers)

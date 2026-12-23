@@ -565,3 +565,4 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 - Over a full-screen app, the cursor in the notch now changes between the pointing, open and closed hand.
 - Setup now says plainly that your voice is turned into text on your Mac, or by Groq if you add a Groq key. It used to say audio always stays on your Mac.
 - The guide draws the space key as one key, and its demo names the right button color.
+- Setup no longer says input monitoring is needed for teaching: you can skip it.

@@ -21,11 +21,11 @@ enum Permission: String, CaseIterable, Identifiable {
         case .microphone: "so i can hear you while you hold the talk keys. your mac turns it into text, or groq if you add a groq key."
         case .screenRecording: "so i can see what you ask about, only when you ask. screenshots are never saved."
         case .accessibility: "so the talk hotkey works everywhere and esc can stop me."
-        case .inputMonitoring: "optional for now — needed later for teaching mode. if sidekick isn't listed, press + and pick it from Applications."
+        case .inputMonitoring: "you can skip this: accessibility already covers everything sidekick does."
         }
     }
 
-    /// Input Monitoring is only needed for listen-only taps (click observing, Phase 3+).
+    /// Input Monitoring is only needed for listen-only taps, and there are none: clicks are watched with event monitors.
     /// The push-to-talk tap is an active tap, which runs on Accessibility.
     var isRequired: Bool { self != .inputMonitoring }
 
