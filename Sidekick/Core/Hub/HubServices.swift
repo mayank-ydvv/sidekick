@@ -306,7 +306,21 @@ final class CameraMirror: NSObject, AVCapturePhotoCaptureDelegate {
         }
         if session.canAddOutput(photo) { session.addOutput(photo) }
         session.commitConfiguration()
+        mirrorPreview()
     }
+
+    /// Flips the preview so it works like a real mirror. The preview only has a connection to flip once the
+    /// camera is attached, and on the first opening the card is on screen before that. So this runs both when
+    /// the preview is made and when the camera is attached. Saved photos aren't flipped, so text in them reads right.
+    func mirrorPreview() {
+        for c in session.connections where c.videoPreviewLayer != nil && c.isVideoMirroringSupported {
+            c.automaticallyAdjustsVideoMirroring = false
+            c.isVideoMirrored = true
+        }
+    }
+
+    /// For probes: attaches the camera without starting it (the light stays off).
+    func attachForProbe() { if !configured { configure() } }
 
     /// Saves a photo to ~/Pictures/Sidekick.
     func snap() {

@@ -539,3 +539,6 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 - "Mark where … is written", "circle …", "highlight …" and "underline …" draw on the screen right away, also for lists ("mark cart, total and help"). If a word was misheard, Sidekick marks the closest text and asks if that's the one, and if it can't find it, it tells you what it heard. It never just says "sure" without drawing anything.
 - Circles are always drawn and stay for a moment, even if you move the mouse straight away. Moving it while the cursor was still on its way used to cancel the circle before it appeared.
 - If macOS fails to read the text on your screen (it can, right after an update, while it prepares its text model), Sidekick tries again and then uses the quick reader. Before, it carried on as if the screen were empty, so "where is …" found nothing and names were heard wrong.
+
+## Unreleased
+- Fixed the camera mirror showing you the wrong way round the first time you opened it after starting Sidekick. It now always works like a real mirror. Photos you take with it are still saved the normal way round, so text in them is readable.

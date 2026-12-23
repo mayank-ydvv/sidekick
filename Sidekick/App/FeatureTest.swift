@@ -596,6 +596,32 @@ enum MicProbe {
     }
 }
 
+/// `Sidekick -cameraProbe YES`: checks the camera card is flipped like a mirror on the first opening (preview made
+/// before the camera is attached) and on later ones. The camera is attached but never started, so its light stays off.
+@MainActor
+enum CameraProbe {
+    @inline(never)
+    static func run() {
+        guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else { print("CAMERA no permission"); exit(1) }
+        func state(_ l: AVCaptureVideoPreviewLayer) -> String {
+            l.connection.map { "mirrored=\($0.isVideoMirrored) automatic=\($0.automaticallyAdjustsVideoMirroring)" } ?? "no connection"
+        }
+        let camera = CameraMirror()
+        let first = AVCaptureVideoPreviewLayer(session: camera.session)
+        camera.mirrorPreview()
+        print("CAMERA first, before attaching: \(state(first))")
+        camera.attachForProbe()
+        print("CAMERA first, after attaching: \(state(first))")
+        first.session = nil
+        let second = AVCaptureVideoPreviewLayer(session: camera.session)
+        print("CAMERA second, untouched: \(state(second))")
+        camera.mirrorPreview()
+        print("CAMERA second: \(state(second)) running=\(camera.session.isRunning)")
+        fflush(stdout)
+        exit(0)
+    }
+}
+
 /// `Sidekick -ocrProbe YES`: screenshot + on-screen names (the Whisper hints), with timings.
 @MainActor
 enum OCRProbe {

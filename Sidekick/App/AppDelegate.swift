@@ -50,6 +50,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { await MicProbe.run(env: env) }
             return
         }
+        if LaunchFlags.bool("cameraProbe") {
+            CameraProbe.run()
+            return
+        }
         if LaunchFlags.bool("ocrProbe") {
             Task { await OCRProbe.run(env: env) }
             return

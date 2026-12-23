@@ -414,7 +414,7 @@ private struct CameraCard: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            CameraPreview(session: camera.session)
+            CameraPreview(camera: camera)
                 .clipShape(RoundedRectangle(cornerRadius: HubStyle.radius, style: .continuous))
             HStack(spacing: 10) {
                 Button { camera.snap() } label: {
@@ -438,14 +438,12 @@ private struct CameraCard: View {
 }
 
 private struct CameraPreview: NSViewRepresentable {
-    let session: AVCaptureSession
+    let camera: CameraMirror
     func makeNSView(context: Context) -> NSView {
         let v = NSView()
-        let layer = AVCaptureVideoPreviewLayer(session: session)
+        let layer = AVCaptureVideoPreviewLayer(session: camera.session)
         layer.videoGravity = .resizeAspectFill
-        // Mirror like a real mirror.
-        layer.connection?.automaticallyAdjustsVideoMirroring = false
-        layer.connection?.isVideoMirrored = true
+        camera.mirrorPreview()
         v.layer = layer
         v.wantsLayer = true
         return v
