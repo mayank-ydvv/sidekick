@@ -54,6 +54,7 @@ struct AppsTab: View {
                     }
                 }
                 favorites
+                AppAnimations(animations: env.apps.animations)
                 Section {
                     Toggle(isOn: $s.data.apps.otherDesktops) {
                         Text("open apps from other desktops")
@@ -127,6 +128,88 @@ struct AppsTab: View {
             return (id, name)
         }
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+}
+
+/// How the window opens: the built-in styles, your own animations and examples to start from.
+private struct AppAnimations: View {
+    @ObservedObject var animations: NotchAnimations
+
+    var body: some View {
+        Section {
+            NotchAnimationPreview(animations).frame(height: 170)
+            HStack(spacing: 8) {
+                ForEach(animations.builtIn) { a in
+                    let on = animations.isUsed(builtIn: a.id)
+                    Button { animations.use(builtIn: a.id) } label: {
+                        VStack(spacing: 4) {
+                            NotchAnimationCurve(a).frame(height: 30)
+                            Text(a.name).font(.callout)
+                        }
+                        .padding(8).frame(maxWidth: .infinity)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.secondary.opacity(0.1)))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(on ? Color.accentColor : .clear, lineWidth: 1.5))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).help(a.detail.lowercased()).accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            if let p = animations.problem {
+                Label(p, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.warning)
+            }
+            ForEach(animations.mine) { a in mine(a) }
+            HStack {
+                Button("play on the notch") { animations.playCurrent() }
+                Button("make your own…") { animations.new() }
+                Menu("more") {
+                    Menu("start from an example") {
+                        ForEach(animations.examples) { e in Button(e.name) { animations.add(example: e.id) } }
+                    }
+                    Menu("play an example") {
+                        ForEach(animations.examples) { e in Button(e.name) { animations.play(example: e.id) } }
+                    }
+                    Button("surprise me") { animations.surprise() }
+                    Button("paste a share code") { animations.pasteCode() }
+                    Divider()
+                    Button("copy a prompt for an ai") { animations.copyPrompt() }
+                    Button("copy the terminal command") { animations.copyCommand() }
+                    Button("show the folder") { animations.showInFinder() }
+                }
+                .fixedSize()
+            }
+        } header: {
+            Text("animation")
+        } footer: {
+            if let m = animations.message { Text(m).font(.caption).foregroundStyle(.secondary) }
+        }
+    }
+
+    private func mine(_ a: NotchAnimations.Item) -> some View {
+        HStack(spacing: 10) {
+            NotchAnimationCurve(a).frame(width: 52, height: 26)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(a.name.lowercased())
+                Text(a.detail).font(.caption).foregroundStyle(a.broken ? Theme.warning : .secondary).lineLimit(2)
+            }
+            Spacer()
+            if animations.isUsed(file: a.id) {
+                Text("in use").font(.caption).foregroundStyle(.secondary)
+            } else if !a.broken {
+                Button("use") { animations.use(file: a.id) }
+            }
+            Button(a.broken ? "fix" : "edit") { animations.edit(a.id) }
+            Menu {
+                if !a.broken {
+                    Button("play on the notch") { animations.play(file: a.id) }
+                    Button("copy share code") { animations.copyCode(a.id) }
+                    Button("duplicate") { animations.duplicate(a.id) }
+                }
+                Button("show in finder") { animations.showInFinder(a.id) }
+                Divider()
+                Button("move to trash") { animations.delete(a.id) }
+            } label: { Image(systemName: "ellipsis") }
+            .menuIndicator(.hidden).fixedSize().accessibilityLabel("more")
+        }
     }
 }
 

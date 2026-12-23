@@ -70,7 +70,7 @@ extension MotionStyle {
 
     public var summary: String {
         switch self {
-        case .rapid: "Snaps open and shut with no bounce. Best when you open Dropy many times an hour."
+        case .rapid: "Snaps open and shut with no bounce. Best when you open apps many times an hour."
         case .balanced: "Smooth with a light settle, and still quick enough for everyday use."
         case .smooth: "Grows out of the notch with a soft settle, and the content drifts into focus."
         }

@@ -40,8 +40,8 @@ put "$HERE/RunTests.swift" "$WORK/runner/main.swift"
 
 compile() {   # compile <debug|release> <product>
   local log="$WORK/build-$1.log" out="$WORK/.build-$1"   # a folder each, so tests and a release can build at once
-  # SwiftPM only looks at the outer Package.swift to see if settings changed, not at NotchApps' own.
-  [[ "$ROOT/NotchApps/Package.swift" -nt "$out/$1.yaml" ]] && touch "$WORK/Package.swift"
+  # SwiftPM doesn't notice changed settings or new files in NotchApps (a folder's date changes when files come or go).
+  [[ -n "$(find "$ROOT/NotchApps" \( -name Package.swift -o -type d \) -newer "$out/$1.yaml" 2>/dev/null)" ]] && touch "$WORK/Package.swift"
   if swift build --package-path "$WORK" --scratch-path "$out" -c "$1" --product "$2" > "$log" 2>&1; then
     # Callback helpers from Swift 6 mode and Swift 5 mode share a name but not a layout, so a module that has some and
     # is in the other mode crashes the app at run time (see NotchApps/Package.swift).

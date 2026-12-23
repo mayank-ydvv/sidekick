@@ -3,7 +3,7 @@ import Darwin
 import DropyCore
 
 /// The person's animations: the `.json` files in
-/// ~/Library/Application Support/Dropy/Animations. The folder is watched, so a file
+/// ~/Library/Application Support/Sidekick/Animations. The folder is watched, so a file
 /// saved by the Animation Studio, a text editor or an AI agent is picked up at once.
 /// Dropy also keeps a guide there (README.md, with AGENTS.md and CLAUDE.md pointing to
 /// it for coding agents) and the built-in styles and examples under Examples/.

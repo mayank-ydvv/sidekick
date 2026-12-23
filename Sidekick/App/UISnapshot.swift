@@ -19,6 +19,18 @@ enum UISnapshot {
             env.showSettings(tab: "apps")
             await settle(1.2)
             save(window("sidekick settings")?.contentView?.superview, "settings-apps", dir)
+            // The whole page (it scrolls in the real window), and the studio.
+            for (name, view, size) in [("settings-apps-full", AnyView(AppsTab(env: env)), CGSize(width: 580, height: 1700)),
+                                       ("studio", env.apps.animations.studioForSnapshot(), CGSize(width: 1120, height: 760))] {
+                let w = NSWindow(contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+                w.appearance = NSAppearance(named: .darkAqua)
+                w.backgroundColor = NSColor(white: 0.13, alpha: 1)
+                w.contentView = NSHostingView(rootView: view.frame(width: size.width, height: size.height).environment(\.colorScheme, .dark))
+                w.orderFrontRegardless()
+                await settle(6)  // the preview ends open after about 4.5 s
+                save(w.contentView, name, dir)
+                w.orderOut(nil)
+            }
             env.settings.data.apps = mine
             await settle(0.5)
             print("SNAPSHOT done → \(dir.path)"); fflush(stdout)

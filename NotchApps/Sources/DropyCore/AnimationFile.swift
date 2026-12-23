@@ -269,10 +269,10 @@ private final class Reader {
         switch number(root[AnimationFile.formatKey]) {
         case nil:
             error(AnimationFile.formatKey, root[AnimationFile.formatKey] == nil
-                  ? "Missing. Put \"\(AnimationFile.formatKey)\": 1 at the top: it marks the file as a Dropy animation."
+                  ? "Missing. Put \"\(AnimationFile.formatKey)\": 1 at the top: it marks the file as an animation."
                   : "Must be the number 1.")
         case let version? where version > Double(AnimationFile.version):
-            error(AnimationFile.formatKey, "This file is for a newer Dropy (format \(version)); this one reads format \(AnimationFile.version).")
+            error(AnimationFile.formatKey, "This file is for a newer version (format \(version)); this one reads format \(AnimationFile.version).")
         case let version? where version != Double(AnimationFile.version):
             error(AnimationFile.formatKey, "Must be \(AnimationFile.version).")
         default: break
@@ -300,7 +300,7 @@ private final class Reader {
         if let value = root["content"] { animation.content = content(value, base: base.content) }
         let close = animation.close.width.extent.upperBound > 1.001 || animation.close.height.extent.upperBound > 1.001
         if close {
-            warning("close", "Closing never bounces: Dropy plays it forward-only, so the outline cannot spring back out of the notch. The overshoot here is not shown.")
+            warning("close", "Closing never bounces: Sidekick plays it forward-only, so the outline cannot spring back out of the notch. The overshoot here is not shown.")
         }
         for part in [DropyAnimation.Part.open, .resize] {
             let extent = animation[part].extent

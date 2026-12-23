@@ -19,6 +19,8 @@ struct AppsInNotchSettings: Codable, Equatable {
     var keepsReady = false
     /// Apps can be used over a full-screen one.
     var overFullScreen = true
+    /// How it opens: a built-in style, or "name.json" for one of your own.
+    var animation = NotchAnimations.standard
 
     init() {}
 
@@ -35,6 +37,7 @@ struct AppsInNotchSettings: Codable, Equatable {
         if let v = try? c.decodeIfPresent(Bool.self, forKey: .otherDesktops) { otherDesktops = v }
         if let v = try? c.decodeIfPresent(Bool.self, forKey: .keepsReady) { keepsReady = v }
         if let v = try? c.decodeIfPresent(Bool.self, forKey: .overFullScreen) { overFullScreen = v }
+        if let v = try? c.decodeIfPresent(String.self, forKey: .animation), !v.isEmpty { animation = v }
     }
 
     // MARK: Keys
@@ -92,6 +95,8 @@ final class AppsInNotch {
 
     init(settings: AppSettings) { self.settings = settings }
 
+    let animations = NotchAnimations()
+
     var isOpen: Bool { engine?.isOpen ?? false }
     var windowsWaiting: Int { engine?.windowsWaiting ?? 0 }
 
@@ -100,10 +105,12 @@ final class AppsInNotch {
     func sync() {
         let s = settings.data.apps
         if s.on {
-            if let engine, !engine.needsRestart(for: s.options) { engine.apply(s.options) } else { stop(); start() }
-        } else if let engine {
-            engine.stop()
-            self.engine = nil
+            if let engine, !engine.needsRestart(for: s.options) {
+                engine.apply(s.options)
+                animations.start(s.animation)
+            } else { stop(); start() }
+        } else {
+            stop()
         }
     }
 
@@ -117,11 +124,17 @@ final class AppsInNotch {
         e.onOpen = { [weak self] in self?.onOpen?() }
         e.onClose = { [weak self] in self?.onClose?() }
         engine = e
+        e.connect(animations)
+        animations.onChoose = { [weak self] in self?.settings.data.apps.animation = $0 }
+        animations.onPlay = { [weak self] in self?.onOpen?() }
+        animations.onPlayed = { [weak self] in if self?.isOpen != true { self?.onClose?() } }
+        if settings.data.apps.on { animations.start(settings.data.apps.animation) }
         e.start()
     }
 
     /// Puts every window back. Called when Sidekick quits.
     func stop() {
+        animations.stop()
         engine?.stop()
         engine = nil
     }

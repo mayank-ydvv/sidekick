@@ -493,13 +493,13 @@ final class AnimationStudioModel: ObservableObject {
     func copyRefinePrompt() {
         let file = library.quotedPath(for: fileID)
         let prompt = """
-            Refine my Dropy animation in \(file).
+            Refine my Sidekick animation in \(file).
 
             What to change: <describe it here>
 
             Read \(library.shownFolder)/README.md first: it explains the format and the rules.
             Check it with: \(AnimationLibrary.command) check \(file)
-            Look at it with: \(AnimationLibrary.command) render \(file) --out /tmp/dropy-animation.png
+            Look at it with: \(AnimationLibrary.command) render \(file) --out /tmp/animation.png
             Show me on the notch with: \(AnimationLibrary.command) play \(file)
             """
         NSPasteboard.general.clearContents()

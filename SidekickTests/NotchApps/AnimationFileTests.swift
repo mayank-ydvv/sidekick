@@ -72,7 +72,7 @@ final class AnimationFileTests: XCTestCase {
     func testProblemsNameTheExactValue() {
         XCTAssertEqual(paths(read("not json").errors), [""])
         XCTAssertEqual(paths(read(#"{ "name": "x" }"#).errors), ["dropyAnimation"])
-        XCTAssertTrue(read(#"{ "dropyAnimation": 2 }"#).errors.first?.message.contains("newer Dropy") == true)
+        XCTAssertTrue(read(#"{ "dropyAnimation": 2 }"#).errors.first?.message.contains("newer version") == true)
         let wrongType = read(#"{ "dropyAnimation": 1, "open": { "height": { "spring": { "response": "fast" } } } }"#)
         XCTAssertNil(wrongType.animation)
         XCTAssertEqual(paths(wrongType.errors), ["open.height.spring.response"])

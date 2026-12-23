@@ -214,6 +214,15 @@ public final class NotchApps {
         keepStageIfWanted()
     }
 
+    /// Lets animations close the open app before they play on the notch.
+    public func connect(_ animations: NotchAnimations) {
+        animations.makeRoom = { [weak self] in
+            guard let self, self.isOpen else { return 0 }
+            self.close()
+            return OverlayMotion.wall(OverlayMotion.morph.close.duration) + 0.1
+        }
+    }
+
     // MARK: Putting windows back
 
     /// Windows not in their own place right now, apart from the one in the notch.

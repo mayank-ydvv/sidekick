@@ -1,8 +1,14 @@
+import NotchApps
 import SwiftUI
 
 @main
 struct SidekickApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+
+    init() {
+        // `Sidekick animation …`: the animation tools for a terminal. They print and leave; the app doesn't start.
+        if let status = NotchAnimations.runCommand(CommandLine.arguments) { exit(status) }
+    }
 
     var body: some Scene {
         MenuBarExtra {

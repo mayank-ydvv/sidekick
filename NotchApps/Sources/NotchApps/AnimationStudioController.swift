@@ -39,13 +39,13 @@ final class AnimationStudioController: NSObject, NSWindowDelegate {
         model.openFile = { [weak self] id in self?.open(id) }
         self.model = model
         let window = self.window ?? makeWindow()
-        let host = NSHostingController(rootView: AnimationStudioView(model: model))
+        let host = NSHostingController(rootView: AnimationStudioView(model: model).textCase(.lowercase))
         // The window keeps the size the person gave it; SwiftUI content does not resize it.
         host.sizingOptions = []
         let frame = window.frame
         window.contentViewController = host
         if self.window != nil { window.setFrame(frame, display: false) }
-        window.title = "\(animation.name) — Animation Studio"
+        window.title = "\(animation.name.lowercased()) · animation studio"
         if self.window == nil {
             window.setContentSize(CGSize(width: 1120, height: 760))
             window.center()

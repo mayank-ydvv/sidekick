@@ -70,6 +70,18 @@ final class AppsInNotchTests: XCTestCase {
         XCTAssertFalse(s.options.overFullScreen)
     }
 
+    @MainActor func testAnimationChoice() throws {
+        XCTAssertEqual(AppsInNotchSettings().animation, "balanced")
+        let old = try JSONDecoder().decode(AppsInNotchSettings.self, from: Data(#"{"on":true}"#.utf8))
+        XCTAssertEqual(old.animation, "balanced")
+        XCTAssertNil(NotchAnimations.runCommand(["Sidekick"]), "a normal start")
+        XCTAssertNil(NotchAnimations.runCommand(["Sidekick", "-uiTest", "YES"]))
+        let a = NotchAnimations()
+        XCTAssertEqual(a.builtIn.map(\.id), ["rapid", "balanced", "smooth"])
+        XCTAssertTrue(a.examples.count >= 5)
+        XCTAssertTrue(a.isUsed(builtIn: "balanced"))
+    }
+
     @MainActor func testRealScreensLeaveOutTheHiddenOne() {
         // No hidden screen here: every screen counts, and none is mistaken for it.
         XCTAssertEqual(NSScreen.real.count, NSScreen.screens.count)

@@ -1,8 +1,8 @@
 import AppKit
 import DropyCore
 
-/// `Dropy animation <command>`: animation tools for the terminal and for AI coding
-/// agents, run from the app's own binary before any app starts up. The running Dropy
+/// `Sidekick animation <command>`: animation tools for the terminal and for AI coding
+/// agents, run from the app's own binary before any app starts up. The running Sidekick
 /// is reached through distributed notifications (`AnimationRemote`).
 @MainActor
 enum AnimationCommand {
@@ -11,7 +11,7 @@ enum AnimationCommand {
 
           check <file or name>                 Read an animation and list every problem, its timings and cost.
           render <file or name> [--out <png>]  Draw each motion as a filmstrip with its curves.
-          play <file or name> [--slow <n>]     Play it on the notch of the running Dropy.
+          play <file or name> [--slow <n>]     Play it on the notch of the running Sidekick.
           watch <file or name> [--slow <n>]    Play it again every time the file is saved (Control-C stops).
           new <name> [--from <style, example or file>]
                                                Write a new animation into the animations folder.
@@ -114,9 +114,9 @@ enum AnimationCommand {
         guard let slow = playbackSlowdown(arguments) else {
             return fail("--slow requires a finite number.", status: 2)
         }
-        guard AnimationRemote.dropyIsRunning else { return fail("Dropy isn't running. Open it, then try again.") }
+        guard AnimationRemote.sidekickIsRunning else { return fail("Sidekick isn't running. Open it, then try again.") }
         let reply = AnimationRemote.send(.play, payload: AnimationFile.shareCode(for: animation), slow: slow)
-        guard let reply else { return fail("Dropy didn't answer. Is it this copy of Dropy that's running?") }
+        guard let reply else { return fail("Sidekick didn't answer. Is “open apps in the notch” switched on in its settings?") }
         print(reply)
         return 0
     }
@@ -133,7 +133,7 @@ enum AnimationCommand {
         guard let slow = playbackSlowdown(arguments) else {
             return fail("--slow requires a finite number.", status: 2)
         }
-        guard AnimationRemote.dropyIsRunning else { return fail("Dropy isn't running. Open it, then try again.") }
+        guard AnimationRemote.sidekickIsRunning else { return fail("Sidekick isn't running. Open it, then try again.") }
         // Line by line, so a person or an agent reading the output sees each play at once.
         setvbuf(stdout, nil, _IOLBF, 0)
         print("Watching \(AnimationText.clean(url.lastPathComponent, limit: 100)). Save it to play it on the notch; Control-C stops.")
@@ -146,7 +146,7 @@ enum AnimationCommand {
                 }
                 if let animation = result.animation {
                     let reply = AnimationRemote.send(.play, payload: AnimationFile.shareCode(for: animation), slow: slow)
-                    print("\(time)  \(reply ?? "Dropy didn't answer.")")
+                    print("\(time)  \(reply ?? "Sidekick didn't answer.")")
                 } else {
                     print("\(time)  Not played: fix the errors above and save again.")
                 }
@@ -189,17 +189,13 @@ enum AnimationCommand {
         guard let activation = library.activation(for: target) else {
             return fail("There is no usable animation called “\(AnimationText.clean(target, limit: 100))” in \(library.folder.path). Run `\(AnimationLibrary.command) check \(AnimationText.shellQuoted(target))` for details.")
         }
-        if AnimationRemote.dropyIsRunning {
+        if AnimationRemote.sidekickIsRunning {
             guard let reply = AnimationRemote.send(.use, payload: activation.target) else {
-                return fail("Dropy didn't answer. Is it this copy of Dropy that's running?")
+                return fail("Sidekick didn't answer. Is “open apps in the notch” switched on in its settings?")
             }
             print(reply)
         } else {
-            // Not running: change the saved preferences directly.
-            let store = PreferenceStore()
-            store.update { activation.apply(to: &$0) }
-            let name = library.choice(for: store.value).animation.name
-            print("Dropy will use \(name) when it starts.")
+            return fail("Sidekick isn't running. Open it, then try again.")
         }
         return 0
     }
@@ -321,7 +317,7 @@ enum AnimationCommand {
     }
 }
 
-/// The running Dropy and the command line talk through distributed notifications: a
+/// The running Sidekick and the command line talk through distributed notifications: a
 /// request carries an id, and the app answers on the reply name with the same id.
 enum AnimationRemote {
     enum Request: String {
@@ -332,7 +328,7 @@ enum AnimationRemote {
     static let reply = Notification.Name("com.mayankyadav.sidekick.animation.reply")
 
     @MainActor
-    static var dropyIsRunning: Bool {
+    static var sidekickIsRunning: Bool {
         NSRunningApplication.runningApplications(withBundleIdentifier: "com.mayankyadav.sidekick")
             .contains { $0.processIdentifier != getpid() && !$0.isTerminated }
     }

@@ -127,6 +127,8 @@ Every key can be changed in settings → voice & shortcuts.
 ### 🪟 Apps in the notch
 - Drop **any app's real window** down from the notch with **⌥Space** (or "open Notes in the notch"), use it, and it
   goes back to exactly where it was. Favorites get ⌃⌘1–9. Off until you turn it on in Settings → apps in the notch.
+- Works with windows on other desktops, and over a full-screen app. Each has its own switch.
+- Pick how it opens, or draw your own motion in the **animation studio** and share it as a code.
 - Every move is written down first, so a window goes home even if Sidekick or the Mac stops halfway.
 
 ### ⌨️ Dictation
