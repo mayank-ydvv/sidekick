@@ -292,7 +292,8 @@ SidekickTests/  550+ unit tests
 
 ## Privacy
 
-- Screenshots exist only in memory, and only while you use a hotkey, ask about your screen, or an agent is working.
+- Screenshots exist only in memory. They are taken when you use a hotkey, talk with always-on listening, ask about your screen,
+  follow a lesson, or an agent is working. An app opened over a full-screen app is shown live; that isn't saved or sent either.
 - Audio is transcribed on your Mac, unless you add a Groq key and keep "listen with groq" on (Settings → voice & shortcuts): then
   voice clips are sent to Groq to be turned into text. Voices are synthesized on your Mac.
 - Chats, memory, notes and settings stay on your Mac. API keys and tokens live in `~/Library/Application Support/Sidekick/secrets.json`, readable only by your user account (not the Keychain, which asked for your password after every update because the app has no Apple developer team).

@@ -19,7 +19,7 @@ enum Permission: String, CaseIterable, Identifiable {
     var why: String {
         switch self {
         case .microphone: "so i can hear you while you hold the talk keys. your mac turns it into text, or groq if you add a groq key."
-        case .screenRecording: "so i can see what you ask about, only when you ask. screenshots are never saved."
+        case .screenRecording: "so i can see what you ask about, in lessons and tasks too. screenshots are never saved."
         case .accessibility: "so the talk hotkey works everywhere and esc can stop me."
         case .inputMonitoring: "you can skip this: accessibility already covers everything sidekick does."
         }
