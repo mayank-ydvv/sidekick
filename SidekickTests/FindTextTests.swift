@@ -136,6 +136,11 @@ final class MarkRequestTests: XCTestCase {
         let some = FindText.locate("cart and refund", in: lines)
         XCTAssertEqual(some.missing, ["refund"])
         XCTAssertEqual(some.boxes.count, 1)
+        XCTAssertTrue(some.isMostOf("cart and refund"), "half is enough: mark it, say what's missing")
+        XCTAssertEqual(some.partialReply, "marked what I found, but I can't see \"refund\" on your screen.")
+        let misheard = FindText.locate("help and blue travel plans", in: lines)
+        XCTAssertFalse(misheard.isMostOf("help and blue travel plans"), "probably one misheard name")
+        XCTAssertFalse(FindText.locate("refund", in: lines).isMostOf("refund"))
         // A name with "and" in it is one thing, not two.
         let whole = FindText.locate("terms and conditions", in: [line("Terms and conditions", 0.5), line("Terms", 0.7)])
         XCTAssertEqual(whole.boxes.count, 1)

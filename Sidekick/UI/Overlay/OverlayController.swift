@@ -26,6 +26,9 @@ final class OverlayController {
     private var stickyOrigin: CGPoint?
     private var stickyGen = 0
     static let stickyDistance: CGFloat = 14
+    /// Until then a moving pointer doesn't clear the circles: they always get drawn and stay long enough to be seen.
+    private var stickyHoldUntil: TimeInterval = 0
+    static let stickyMinimumView: TimeInterval = 1.5
     private weak var buddyHost: OverlayWindow?
     private var monitors: [Any] = []
     /// Hidden along with the Mac pointer, which macOS hides while you type text; any mouse movement brings it back.
@@ -182,7 +185,11 @@ final class OverlayController {
         // Moving the Mac pointer clears "here it is" circles.
         if let o = stickyOrigin {
             let m = NSEvent.mouseLocation
-            if hypot(m.x - o.x, m.y - o.y) > Self.stickyDistance { clearSticky() }
+            if ProcessInfo.processInfo.systemUptime < stickyHoldUntil {
+                stickyOrigin = m   // moving away counts from here once it has been seen
+            } else if hypot(m.x - o.x, m.y - o.y) > Self.stickyDistance {
+                clearSticky()
+            }
             return
         }
         if isPointing {
@@ -533,6 +540,8 @@ final class OverlayController {
         let annGen = annotationGen
         if sticky {
             stickyOrigin = NSEvent.mouseLocation
+            let flight = traced && !Motion.reduceMotion ? Motion.CA.flight : 0
+            stickyHoldUntil = max(stickyHoldUntil, ProcessInfo.processInfo.systemUptime + flight + draw + Self.stickyMinimumView)
             DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in
                 guard let self, self.stickyGen == gen else { return }
                 self.clearSticky()
@@ -616,6 +625,12 @@ final class OverlayController {
         stickyLayers.forEach { fadeOut($0) }
         stickyLayers = []
         endPointing()
+    }
+
+    /// Probes: the pointer moved this far while circles are up.
+    func simulateMouseMoved(by d: CGFloat) {
+        if let o = stickyOrigin { stickyOrigin = CGPoint(x: o.x + d, y: o.y) }
+        mouseMoved()
     }
 
     private func snap(_ p: CGPoint, _ primaryH: CGFloat) async -> AXInspector.Element? {

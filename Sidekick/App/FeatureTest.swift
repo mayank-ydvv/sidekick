@@ -556,8 +556,15 @@ enum MarkProbe {
             let t0 = ProcessInfo.processInfo.systemUptime
             await env.coordinator.turnForProbe(clip, shot: shot)
             let took = Int((ProcessInfo.processInfo.systemUptime - t0) * 1000)
+            // The pointer moves right away, like a hand letting go of the keys: the marks must still get drawn…
+            let overlay = env.coordinator.overlay
+            overlay.simulateMouseMoved(by: 100)
             try? await Task.sleep(nanoseconds: 1_700_000_000)   // the cursor flies over first
-            let marks = env.coordinator.overlay.stickyLayerCount
+            let marks = overlay.stickyLayerCount
+            // …and go once they've been seen and it moves again.
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            overlay.simulateMouseMoved(by: 100)
+            if overlay.stickyLayerCount != 0 { print("MARK circles didn't clear") }
             print("MARK \((f as NSString).lastPathComponent): heard \"\(env.state.transcript)\" → marks \(marks), \"\(env.state.reply)\", \(took)ms")
             fflush(stdout)
         }

@@ -86,7 +86,22 @@ enum FindText {
                          options: [.regularExpression, .caseInsensitive]) != nil
     }
 
-    struct Located { var boxes: [CGRect]; var missing: [String] }
+    struct Located {
+        var boxes: [CGRect]
+        var missing: [String]
+
+        /// Enough of a list was found to mark it and name the rest. Less than half ("hard" out of "hard and blue travel
+        /// plans") is more likely one misheard name, which the AI can work out.
+        func isMostOf(_ query: String) -> Bool {
+            func words(_ s: String) -> Int { s.split(separator: " ").filter { !["and", "the", "where", "a"].contains($0) }.count }
+            return !boxes.isEmpty && missing.reduce(0) { $0 + words($1) } * 2 <= words(query)
+        }
+
+        /// What to say after marking part of a list.
+        var partialReply: String {
+            "marked what I found, but I can't see \(missing.map { "\"\($0)\"" }.joined(separator: " or ")) on your screen."
+        }
+    }
 
     /// Finds everything asked for: the whole phrase, or else each part of a list ("a, b and c").
     static func locate(_ query: String, in lines: [ScreenTextLine]) -> Located {

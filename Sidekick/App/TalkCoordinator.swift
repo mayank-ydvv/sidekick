@@ -495,6 +495,16 @@ final class TalkCoordinator {
                 finishTurn()
                 return
             }
+            if turnWantsMark, found.isMostOf(query) {
+                overlay.clearAnnotations()
+                for (i, box) in hits.enumerated() { overlay.circle(FindText.screenRect(box, mapper: shot.mapper), label: nil, traced: i == 0) }
+                state.reply = found.partialReply
+                state.timings["found on screen"] = 1
+                inkStrokes = []
+                speak(found.partialReply)
+                finishTurn()
+                return
+            }
             // Only a word was misheard: mark the match right away instead of waiting for the AI.
             if turnWantsMark, hits.isEmpty, let near = FindText.closest(query, in: lines), near.share > 0.6 {
                 overlay.clearAnnotations()
@@ -719,7 +729,7 @@ final class TalkCoordinator {
         if markFailed, let find = turnFind {
             if !turnFound.boxes.isEmpty, let mapper = shot?.mapper {
                 for (i, box) in turnFound.boxes.enumerated() { overlay.circle(FindText.screenRect(box, mapper: mapper), label: nil, traced: i == 0) }
-                full = "marked what I found, but I can't see \(turnFound.missing.map { "\"\($0)\"" }.joined(separator: " or "))."
+                full = turnFound.partialReply
             } else if let near = FindText.closest(find.query, in: find.lines), let mapper = shot?.mapper {
                 overlay.circle(FindText.screenRect(near.box, mapper: mapper), label: nil)
                 full = "the closest I can find is \"\(near.text)\". is that the one?"
