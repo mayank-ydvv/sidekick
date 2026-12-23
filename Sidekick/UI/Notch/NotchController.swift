@@ -153,6 +153,7 @@ final class NotchController {
     private var foldWork: DispatchWorkItem?
     private var keyMonitor: Any?
     private(set) var popoutWindow: NSWindow?
+    private var popoutCloseObserver: NSObjectProtocol?
     private let makeContent: (NotchController) -> AnyView
     var isStreaming: () -> Bool = { false }
     var hoverEnabled: () -> Bool = { true }
@@ -668,7 +669,7 @@ final class NotchController {
         w.contentView = NSHostingView(rootView: content().environment(\.notchPoppedOut, true))
         w.setFrameAutosaveName("SidekickPopout")
         if w.frame.origin == .zero { w.center() }
-        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in
+        popoutCloseObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.tuckBack(closing: true) }
         }
         popoutWindow = w
@@ -681,6 +682,8 @@ final class NotchController {
         guard ui.poppedOut else { return }
         ui.poppedOut = false
         UserDefaults.standard.set(false, forKey: "notch.poppedOut")
+        if let popoutCloseObserver { NotificationCenter.default.removeObserver(popoutCloseObserver) }
+        popoutCloseObserver = nil
         if !closing { popoutWindow?.close() }
         popoutWindow = nil
         open(.compact)
