@@ -41,8 +41,8 @@ targets:
       path: Sidekick/Info.plist
       properties:
         CFBundleDisplayName: Sidekick
-        CFBundleShortVersionString: "0.20.3"
-        CFBundleVersion: "23"
+        CFBundleShortVersionString: "0.20.4"
+        CFBundleVersion: "24"
         # Sparkle: the newest release's appcast, the key its updates must be signed with, and daily checks.
         SUFeedURL: https://github.com/mayank-ydvv/sidekick/releases/latest/download/appcast.xml
         SUPublicEDKey: uWfN0xYJWvek2InWXDIK2PPhyrtGsU15zzUd6I5r398=
