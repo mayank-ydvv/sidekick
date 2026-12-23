@@ -119,3 +119,9 @@ Simplest-robust choices made where the spec was ambiguous or the environment for
 - Models live in `~/Library/Application Support/Sidekick/Voices` (≈460 MB), not in the repo. If they're missing or fail to load, the Mac voice is used.
 - Voice is chosen once per reply (Hindi if its first sentence is Devanagari) so it never switches mid-answer; romanized Hinglish uses the English voice.
 - The idle buddy hides with the Mac pointer (typing, or 3 s without mouse movement) and reappears on any movement.
+
+## Building without Xcode
+
+- **`scripts/without-xcode/`** builds, tests and packages the app with only the Command Line Tools, through a small Swift package that links to the same sources. `project.yml` stays the main definition; a setting that matters has to be in both.
+- **The app is compiled as a library** with its `main` renamed, so the app and the tests can both link it. **Tests** run on a small stand-in for XCTest, because the Command Line Tools have none; a test that needs something it lacks doesn't compile, so nothing is skipped silently.
+- **Two things only Xcode can make.** The asset catalog: the icon is an `.icns` made from the same pictures instead. And the description of the Siri and Shortcuts actions: a copy from an Xcode build is kept, with a checksum of `SidekickIntents.swift`. If that file changes, building warns and making a DMG stops until the copy is refreshed with Xcode.

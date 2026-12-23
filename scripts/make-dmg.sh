@@ -8,18 +8,23 @@ set -e
 cd "$(dirname "$0")/.."
 DD="$HOME/Library/Developer/Xcode/DerivedData/Sidekick-cli"
 OUT="build/dist"
-./scripts/fetch-vendor.sh
-xcodegen generate --quiet
-# Read after xcodegen, which writes the version from project.yml into Info.plist.
-VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Sidekick/Info.plist 2>/dev/null || echo 0.0.0)
 # A failed build must stop here, never package the previous one.
-xcodebuild -project Sidekick.xcodeproj -scheme Sidekick -configuration Release -derivedDataPath "$DD" build > /tmp/sidekick-dmg-build.log 2>&1 \
-  || { grep -E "error:" /tmp/sidekick-dmg-build.log | head -20; echo "** BUILD FAILED ** (no dmg made; log: /tmp/sidekick-dmg-build.log)"; exit 1; }
+if [[ -n "${NO_XCODE:-}" ]] || ! xcodebuild -version >/dev/null 2>&1; then
+  STRICT=1 ./scripts/without-xcode/build.sh app Release || { echo "(no dmg made)"; exit 1; }
+  BUILT="$HOME/Library/Caches/Sidekick-build/Release/Sidekick.app"
+else
+  ./scripts/fetch-vendor.sh
+  xcodegen generate --quiet
+  xcodebuild -project Sidekick.xcodeproj -scheme Sidekick -configuration Release -derivedDataPath "$DD" build > /tmp/sidekick-dmg-build.log 2>&1 \
+    || { grep -E "error:" /tmp/sidekick-dmg-build.log | head -20; echo "** BUILD FAILED ** (no dmg made; log: /tmp/sidekick-dmg-build.log)"; exit 1; }
+  BUILT="$DD/Build/Products/Release/Sidekick.app"
+fi
+VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$BUILT/Contents/Info.plist")
 
 # Stage outside ~/Desktop: iCloud/Finder xattrs there break codesign.
 STAGE=$(mktemp -d)/stage
 mkdir -p "$STAGE" "$OUT"
-ditto --noextattr "$DD/Build/Products/Release/Sidekick.app" "$STAGE/Sidekick.app"
+ditto --noextattr "$BUILT" "$STAGE/Sidekick.app"
 APP="$STAGE/Sidekick.app"
 
 IDENTITY="${DEVELOPER_ID:-}"

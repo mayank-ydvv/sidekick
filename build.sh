@@ -3,6 +3,7 @@
 #   ./build.sh            build (Debug)
 #   ./build.sh test       run unit tests
 #   ./build.sh install    build and copy to /Applications/Sidekick.app
+# Without Xcode (or with NO_XCODE=1) it builds with the Command Line Tools: scripts/without-xcode/build.sh.
 set -e
 cd "$(dirname "$0")"
 # Vendored packages have no .git; without a ceiling, git climbs into parent folders (slow or stuck in iCloud).
@@ -17,8 +18,15 @@ if [[ "$1" == "uitest" ]]; then
 fi
 if [[ "$1" == "install" ]]; then CONFIG="${CONFIG:-Release}"; else CONFIG="${CONFIG:-Debug}"; fi
 APP="$DD/Build/Products/$CONFIG/Sidekick.app"
-./scripts/fetch-vendor.sh
-xcodegen generate --quiet
+XCODE=1
+if [[ -n "${NO_XCODE:-}" ]] || ! xcodebuild -version >/dev/null 2>&1; then
+  XCODE=0
+  APP="$HOME/Library/Caches/Sidekick-build/$CONFIG/Sidekick.app"
+  [[ "$1" == "test" ]] && exec ./scripts/without-xcode/build.sh test
+else
+  ./scripts/fetch-vendor.sh
+  xcodegen generate --quiet
+fi
 if [[ "$1" == "uitest" ]]; then
   # Drives the installed app with synthesized keyboard/mouse input (dry run: no API calls, no typing into other apps).
   pkill -x Sidekick || true; sleep 1
@@ -26,9 +34,13 @@ if [[ "$1" == "uitest" ]]; then
   exit ${pipestatus[1]}
 fi
 if [[ "$1" == "install" ]]; then
-  xcodebuild -project Sidekick.xcodeproj -scheme Sidekick -configuration "$CONFIG" -derivedDataPath "$DD" build > /tmp/sidekick-build.log 2>&1 \
-    || { grep -E "error" /tmp/sidekick-build.log | head -20; echo "** BUILD FAILED ** (not installed; full log: /tmp/sidekick-build.log)"; exit 1; }
-  echo "** BUILD SUCCEEDED **"
+  if [[ $XCODE == 0 ]]; then
+    ./scripts/without-xcode/build.sh app "$CONFIG" || { echo "(not installed)"; exit 1; }
+  else
+    xcodebuild -project Sidekick.xcodeproj -scheme Sidekick -configuration "$CONFIG" -derivedDataPath "$DD" build > /tmp/sidekick-build.log 2>&1 \
+      || { grep -E "error" /tmp/sidekick-build.log | head -20; echo "** BUILD FAILED ** (not installed; full log: /tmp/sidekick-build.log)"; exit 1; }
+    echo "** BUILD SUCCEEDED **"
+  fi
   pkill -x Sidekick || true
   rm -rf /Applications/Sidekick.app
   ditto "$APP" /Applications/Sidekick.app
@@ -37,11 +49,16 @@ if [[ "$1" == "install" ]]; then
     ./scripts/sign-app.sh /Applications/Sidekick.app "Sidekick Dev"
     echo "signed with 'Sidekick Dev' (stable permissions)"
   else
+    ./scripts/sign-app.sh /Applications/Sidekick.app -
     echo "note: ad-hoc signed — run scripts/setup-signing.sh once so permissions survive rebuilds"
   fi
   echo "installed: /Applications/Sidekick.app"
 else
-  xcodebuild -project Sidekick.xcodeproj -scheme Sidekick -configuration "$CONFIG" -derivedDataPath "$DD" "${@:-build}"
+  if [[ $XCODE == 0 ]]; then
+    ./scripts/without-xcode/build.sh app "$CONFIG"
+  else
+    xcodebuild -project Sidekick.xcodeproj -scheme Sidekick -configuration "$CONFIG" -derivedDataPath "$DD" "${@:-build}"
+  fi
   # Plain builds get the same stable identity as the installed app, so running them never asks for
   # permissions (Bluetooth, location, microphone…) again. Test runs keep Xcode's own signing.
   if [[ -z "$1" || "$1" == "build" ]] && security find-identity -p codesigning | grep -q '"Sidekick Dev"'; then

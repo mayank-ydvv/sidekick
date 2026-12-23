@@ -200,7 +200,8 @@ a new version is ready (settings → general → updates has "check now" and an 
 the project's key, so only this project can publish one.
 
 ### Build it yourself
-**Requirements:** macOS 14.2+ on Apple silicon, Xcode 16+, `brew install xcodegen`, and either Apple Intelligence turned
+**Requirements:** macOS 14.2+ on Apple silicon, either Xcode 16+ with `brew install xcodegen` or just Apple's Command Line
+Tools (`xcode-select --install`; `build.sh` uses them by itself when Xcode isn't there), and either Apple Intelligence turned
 on (macOS 26+: Sidekick then works with no key) or an AI key — a free
 [Groq key](https://console.groq.com/keys) is the quickest start and adds screen vision; [OpenRouter](https://openrouter.ai/settings/keys) and
 [Gemini](https://aistudio.google.com/apikey) (free tier) work too. Tasks (agents) and web search need the Gemini key.
@@ -262,7 +263,7 @@ SidekickTests/  190+ unit tests
 ## Testing
 
 ```bash
-./build.sh test        # unit tests
+./build.sh test        # unit tests (NO_XCODE=1 ./build.sh … builds without Xcode even if it's installed)
 ./build.sh uitest      # drives the real UI with synthetic input (dry run: no API calls)
 /Applications/Sidekick.app/Contents/MacOS/Sidekick -selfTest YES     # performance self-test
 /Applications/Sidekick.app/Contents/MacOS/Sidekick -featureTest YES  # exercises every feature against Gemini
