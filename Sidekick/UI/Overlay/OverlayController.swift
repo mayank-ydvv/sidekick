@@ -159,7 +159,7 @@ final class OverlayController {
             // Tip sits just under the notch / menu bar at top-center.
             return CGPoint(x: screen.frame.midX - 6, y: screen.frame.maxY - inset - 4)
         }
-        let m = NSEvent.mouseLocation
+        let m = NSScreen.pointer
         return CGPoint(x: m.x + Self.followOffset.x, y: m.y + Self.followOffset.y)
     }
 
@@ -193,7 +193,7 @@ final class OverlayController {
         if pointerHidden { checkPointer() }
         // Moving the Mac pointer clears "here it is" circles.
         if let o = stickyOrigin {
-            let m = NSEvent.mouseLocation
+            let m = NSScreen.pointer
             if ProcessInfo.processInfo.systemUptime < stickyHoldUntil {
                 stickyOrigin = m   // moving away counts from here once it has been seen
             } else if hypot(m.x - o.x, m.y - o.y) > Self.stickyDistance {
@@ -202,7 +202,7 @@ final class OverlayController {
             return
         }
         if isPointing {
-            if hypot(NSEvent.mouseLocation.x - pointOrigin.x, NSEvent.mouseLocation.y - pointOrigin.y) > Self.returnDistance {
+            if hypot(NSScreen.pointer.x - pointOrigin.x, NSScreen.pointer.y - pointOrigin.y) > Self.returnDistance {
                 endPointing()
             }
             return
@@ -325,7 +325,7 @@ final class OverlayController {
             _ = endInkCapture()
             return
         }
-        let p = NSEvent.mouseLocation
+        let p = NSScreen.pointer
         if let l = hoverPoints.last, hypot(p.x - l.x, p.y - l.y) < 2 { return }
         // (The overlay takes mouse events while held, so the buddy is moved from here.)
         if !settings.data.dockBuddy, !isPointing { move(to: restPoint(), duration: 0) }
@@ -443,7 +443,7 @@ final class OverlayController {
     func point(to p: CGPoint, label: String?) {
         returnWork?.cancel()
         isPointing = true
-        pointOrigin = NSEvent.mouseLocation
+        pointOrigin = NSScreen.pointer
         applyState()
         // Face the target, then fly so the triangle's tip (not its center) lands on it.
         let heading = atan2(p.y - buddyPoint.y, p.x - buddyPoint.x)
@@ -548,7 +548,7 @@ final class OverlayController {
         let gen = stickyGen
         let annGen = annotationGen
         if sticky {
-            stickyOrigin = NSEvent.mouseLocation
+            stickyOrigin = NSScreen.pointer
             let flight = traced && !Motion.reduceMotion ? Motion.CA.flight : 0
             stickyHoldUntil = max(stickyHoldUntil, ProcessInfo.processInfo.systemUptime + flight + draw + Self.stickyMinimumView)
             DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in
@@ -588,7 +588,7 @@ final class OverlayController {
         let startGlobal = CGPoint(x: start.x + host.screenRef.frame.minX, y: start.y + host.screenRef.frame.minY)
         returnWork?.cancel()
         isPointing = true
-        pointOrigin = NSEvent.mouseLocation
+        pointOrigin = NSScreen.pointer
         applyState()
         buddy.setHeading(atan2(startGlobal.y - buddyPoint.y, startGlobal.x - buddyPoint.x), animated: true)
         move(to: startGlobal, duration: Motion.reduceMotion ? 0 : Motion.CA.flight, curved: true)

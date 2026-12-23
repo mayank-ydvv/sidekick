@@ -24,7 +24,9 @@ final class LiveSession {
     func benchmarkSnapshot() -> [String: Any]? { caster.benchmarkSnapshot() }
     private var mirror: LiveMirror?
     private var cursor: SoftCursor?
-    private var handoff: PointerHandoff?
+    private var handoff: PointerHandoff? {
+        didSet { HiddenScreens.pointerOffset = handoff.flatMap { $0.onStage ? $0.offset : nil } }
+    }
     private var layoutInput = LiveLayoutReadiness()
     private var layoutRevision = UUID()
     /// The docked window on the Stage, global top-left, as last placed or followed.

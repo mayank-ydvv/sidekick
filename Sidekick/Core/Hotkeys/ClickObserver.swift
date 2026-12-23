@@ -32,6 +32,6 @@ final class ClickObserver {
     private func fire() {
         // Ignore clicks that land within 250 ms of arming (e.g. the click that triggered the step).
         guard ProcessInfo.processInfo.systemUptime - armedAt > 0.25 else { return }
-        handler?(NSEvent.mouseLocation)
+        handler?(NSScreen.pointer)
     }
 }

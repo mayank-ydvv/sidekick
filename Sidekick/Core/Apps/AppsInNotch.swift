@@ -17,6 +17,8 @@ struct AppsInNotchSettings: Codable, Equatable {
     var otherDesktops = true
     /// Favorites wait on the hidden screen between openings.
     var keepsReady = false
+    /// Apps can be used over a full-screen one.
+    var overFullScreen = true
 
     init() {}
 
@@ -32,6 +34,7 @@ struct AppsInNotchSettings: Codable, Equatable {
         if let v = try? c.decodeIfPresent(NotchAppsOptions.Closing.self, forKey: .closing) { closing = v }
         if let v = try? c.decodeIfPresent(Bool.self, forKey: .otherDesktops) { otherDesktops = v }
         if let v = try? c.decodeIfPresent(Bool.self, forKey: .keepsReady) { keepsReady = v }
+        if let v = try? c.decodeIfPresent(Bool.self, forKey: .overFullScreen) { overFullScreen = v }
     }
 
     // MARK: Keys
@@ -70,7 +73,8 @@ struct AppsInNotchSettings: Codable, Equatable {
 
     var options: NotchAppsOptions {
         NotchAppsOptions(favorites: favorites, opensLastApp: opensLastApp, size: size, closing: closing,
-                         otherDesktops: otherDesktops, keepsReady: keepsReady, favoriteKeys: Self.favoriteModifiers.symbols)
+                         otherDesktops: otherDesktops, keepsReady: keepsReady, overFullScreen: overFullScreen,
+                         favoriteKeys: Self.favoriteModifiers.symbols)
     }
 }
 
@@ -155,5 +159,6 @@ final class AppsInNotch {
 
     var hiddenScreenForProbe: (ready: Bool, occupied: Bool) { engine?.hiddenScreenForProbe ?? (false, false) }
 
+    var liveForProbe: CGRect? { engine?.liveForProbe }
     var stateForProbe: (state: String, windowID: UInt32?, panel: CGRect?)? { engine?.stateForProbe }
 }

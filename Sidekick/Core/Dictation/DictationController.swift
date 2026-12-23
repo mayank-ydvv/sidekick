@@ -309,7 +309,7 @@ final class DictationHUD {
     }
 
     func show() {
-        let screen = NSScreen.real(at: NSEvent.mouseLocation) ?? NSScreen.focused
+        let screen = NSScreen.real(at: NSScreen.pointer) ?? NSScreen.focused
         let vf = screen.visibleFrame
         panel.setFrameOrigin(CGPoint(x: vf.midX - Self.size.width / 2, y: vf.minY + 28))
         panel.alphaValue = 1

@@ -53,7 +53,7 @@ actor ScreenCapturer {
     /// Same framing as `capture`, so normalized positions match.
     func captureForReading() async throws -> CGImage {
         let displayID = await MainActor.run { () -> CGDirectDisplayID? in
-            let mouse = NSEvent.mouseLocation
+            let mouse = NSScreen.pointer
             let screen = NSScreen.real(at: mouse) ?? NSScreen.focused
             return screen.displayID
         }
@@ -75,7 +75,7 @@ actor ScreenCapturer {
         let start = ProcessInfo.processInfo.systemUptime
         // Gather main-thread state first.
         let info = await MainActor.run { () -> (CGDirectDisplayID?, CGRect, CGPoint, NSRunningApplication?) in
-            let mouse = NSEvent.mouseLocation
+            let mouse = NSScreen.pointer
             let screen = NSScreen.real(at: mouse) ?? NSScreen.focused
             let id = screen.displayID
             return (id, screen.frame, mouse, NSWorkspace.shared.frontmostApplication)

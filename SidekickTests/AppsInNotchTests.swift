@@ -65,6 +65,9 @@ final class AppsInNotchTests: XCTestCase {
         // Switched off, nothing asks for one, whatever else is set.
         s.otherDesktops = false
         XCTAssertFalse(s.options.otherDesktops)
+        XCTAssertTrue(s.options.overFullScreen)
+        s.overFullScreen = false
+        XCTAssertFalse(s.options.overFullScreen)
     }
 
     @MainActor func testRealScreensLeaveOutTheHiddenOne() {

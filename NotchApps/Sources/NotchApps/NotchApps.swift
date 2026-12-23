@@ -16,18 +16,22 @@ public struct NotchAppsOptions: Equatable, Sendable {
     public var otherDesktops: Bool
     /// Keeps a favorite's window on the hidden screen between openings, so it opens faster and anywhere.
     public var keepsReady: Bool
+    /// Lets an app be used over another one's full screen: its window is shown live and the mouse is handed to it.
+    /// Needs `otherDesktops`.
+    public var overFullScreen: Bool
     /// How the number keys look in the window menu ("⌃⌘").
     public var favoriteKeys: String
 
     public init(favorites: [String] = [], opensLastApp: Bool = true, size: Size = .medium,
                 closing: Closing = .clickOutside, otherDesktops: Bool = true, keepsReady: Bool = false,
-                favoriteKeys: String = "⌃⌘") {
+                overFullScreen: Bool = true, favoriteKeys: String = "⌃⌘") {
         self.favorites = favorites
         self.opensLastApp = opensLastApp
         self.size = size
         self.closing = closing
         self.otherDesktops = otherDesktops
         self.keepsReady = keepsReady
+        self.overFullScreen = overFullScreen
         self.favoriteKeys = favoriteKeys
     }
 
@@ -94,6 +98,7 @@ public final class NotchApps {
         videoActivity.onPlaybackStarted = { [weak self] in self?.videoStarted() }
         overlay.videoActivity = videoActivity
         overlay.favoriteKeys = options.favoriteKeys
+        overlay.allowsLive = options.overFullScreen
         overlay.onOpen = { [weak self] in self?.onOpen?() }
         overlay.onClose = { [weak self] in self?.onClose?() }
         overlay.onDeferredRestore = { [weak self] in self?.recovery.requestRecovery(for: $0) }
@@ -203,6 +208,7 @@ public final class NotchApps {
         self.options = options
         preferences.update { options.apply(to: &$0) }
         overlay.favoriteKeys = options.favoriteKeys
+        overlay.allowsLive = options.overFullScreen
         overlay.dockingPreferencesChanged()
         overlay.pinnedAppChanged()
         keepStageIfWanted()
@@ -234,6 +240,9 @@ public final class NotchApps {
 
     /// The overlay's state by name, and the window it holds.
     public var hiddenScreenForProbe: (ready: Bool, occupied: Bool) { (stage?.isReady ?? false, stage?.isOccupied ?? false) }
+
+    /// Where a window streamed over a full-screen app is seen, global top-left.
+    public var liveForProbe: CGRect? { overlay.liveCast }
 
     public var stateForProbe: (state: String, windowID: UInt32?, panel: CGRect?) {
         (overlay.state.diagnosticName, overlay.selectedIdentity?.windowID, overlay.panel?.frame)

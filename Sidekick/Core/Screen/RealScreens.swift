@@ -25,6 +25,14 @@ extension NSScreen {
     /// The screen a point (AppKit coordinates) is on.
     static func real(at p: CGPoint) -> NSScreen? { real.first { NSMouseInRect(p, $0.frame, false) } }
 
+    /// Where you see the pointer (AppKit coordinates). `NSEvent.mouseLocation` is on the hidden display while an app is
+    /// used over a full-screen one.
+    static var pointer: CGPoint {
+        let p = NSEvent.mouseLocation
+        guard let d = HiddenScreens.pointerOffset else { return p }
+        return CGPoint(x: p.x - d.dx, y: p.y + d.dy)
+    }
+
     /// What the real screens look like, to tell a real change from the hidden display coming or going.
     static var realLayout: [ScreenLayout] {
         real.map { ScreenLayout(id: $0.displayID ?? 0, frame: $0.frame, visible: $0.visibleFrame, scale: $0.backingScaleFactor,

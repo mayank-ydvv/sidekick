@@ -321,7 +321,7 @@ final class NotchController {
     /// notch window, and not always in a full-screen Space. So while the pointer is near the top (or a full-screen
     /// app is showing), hover is also checked by reading the pointer position 20 times a second.
     private func updateHoverPolling() {
-        let nearTop = NSEvent.mouseLocation.y >= screen.frame.maxY - 80
+        let nearTop = NSScreen.pointer.y >= screen.frame.maxY - 80
         setHoverPolling(fullscreenSpace || nearTop)
     }
 
@@ -471,7 +471,7 @@ final class NotchController {
     private func mouseMoved() {
         if hoverPoll == nil { updateHoverPolling() }
         guard !ui.poppedOut else { return }
-        let p = NSEvent.mouseLocation
+        let p = NSScreen.pointer
         if !ui.isOpen {
             // Also during a full-screen video: the resting notch is hidden there, but hovering it still opens the panel.
             if hoverEnabled(), !appInNotch, geometry.isHotspot(p, screenTop: screen.frame.maxY) {
@@ -479,7 +479,7 @@ final class NotchController {
                     let w = DispatchWorkItem { [weak self] in
                         guard let self else { return }
                         self.dwell = nil
-                        if self.geometry.isHotspot(NSEvent.mouseLocation, screenTop: self.screen.frame.maxY) {
+                        if self.geometry.isHotspot(NSScreen.pointer, screenTop: self.screen.frame.maxY) {
                             Log.app.notice("notch opened by hover\(self.fullscreen ? " (full-screen video)" : "", privacy: .public), on this Space: \(self.panel.isOnActiveSpace, privacy: .public)")
                             if self.ui.hubTab == .chat { self.ui.hubTab = .home }
                             self.open(.peek)
@@ -501,7 +501,7 @@ final class NotchController {
             let w = DispatchWorkItem { [weak self] in
                 guard let self else { return }
                 self.leave = nil
-                if !self.panel.frame.insetBy(dx: -8, dy: -8).contains(NSEvent.mouseLocation), self.shouldAutoClose { self.close() }
+                if !self.panel.frame.insetBy(dx: -8, dy: -8).contains(NSScreen.pointer), self.shouldAutoClose { self.close() }
             }
             leave = w
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.graceTime, execute: w)

@@ -1,4 +1,5 @@
 import AppKit
+import NotchApps
 
 /// `-appsProbe <bundle id>`: opens that app in the notch of the real, running Sidekick, checks where its window went,
 /// closes it and checks that the window is back exactly where it was. Meant for a throwaway app with one window.
@@ -17,6 +18,7 @@ enum AppsProbe {
         say("before: \(home)")
         if step == "look" { say("waiting to go back: \(env.apps.windowsWaiting)"); exit(0) }
 
+        if step == "full" { await overFullScreen(env, app, home, bundleID, say); exit(0) }
         if step == "hidden" { await hiddenScreen(env, app, home, bundleID, say); exit(0) }
 
         for round in 1...(step == "cycle" ? 2 : 1) {
@@ -104,6 +106,77 @@ enum AppsProbe {
         env.apps.close()
         await sleep(1)
         tell("video off")
+        exit(0)
+    }
+
+    /// Live: a second test app goes full screen, the first opens over it, and the mouse is moved in, clicked, and moved
+    /// out again (the test app prints the click it gets). Moves the real pointer, so only when nobody is at the Mac.
+    private static func overFullScreen(_ env: AppEnvironment, _ app: NSRunningApplication, _ home: CGRect, _ id: String, _ say: (String) -> Void) async {
+        func tell(_ to: String, _ s: String) { DistributedNotificationCenter.default().postNotificationName(.init(to), object: s, userInfo: nil, deliverImmediately: true) }
+        let big = "com.example.fulltest", start = CGEvent(source: nil)?.location ?? .zero
+        func state() -> String { env.apps.stateForProbe?.state ?? "none" }
+        func open() async -> String {
+            let t = Date()
+            env.apps.openForProbe(id)
+            while Date().timeIntervalSince(t) < 12, !["docked", "live", "viewing"].contains(state()), !state().hasPrefix("failed") { await sleep(0.02) }
+            return "\(state()) after \(Int(Date().timeIntervalSince(t) * 1000)) ms"
+        }
+        tell(big, "front")
+        await sleep(0.5)
+        tell(big, "full")
+        await sleep(3)
+        say("full screen in front: \(FullscreenDetector.isFullscreen(on: .notched))")
+        var o = AppsInNotchSettings()
+        env.apps.probe(options: o.options)
+        say("over full screen: \(await open())")
+        await sleep(0.5)
+        if let cast = env.apps.liveForProbe {
+            let source = CGEventSource(stateID: .hidSystemState)
+            func move(_ d: CGPoint) async {
+                for _ in 0..<12 {
+                    let at = CGEvent(source: nil)?.location ?? .zero
+                    let e = CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: at.x + d.x / 12, y: at.y + d.y / 12), mouseButton: .left)
+                    e?.setIntegerValueField(.mouseEventDeltaX, value: Int64((d.x / 12).rounded()))
+                    e?.setIntegerValueField(.mouseEventDeltaY, value: Int64((d.y / 12).rounded()))
+                    e?.post(tap: .cghidEventTap)
+                    await sleep(0.016)
+                }
+            }
+            func onHidden() -> Bool { HiddenScreens.pointerOffset != nil }
+            CGWarpMouseCursorPosition(CGPoint(x: cast.midX, y: cast.maxY + 80))
+            CGAssociateMouseAndMouseCursorPosition(1)
+            await sleep(0.1)
+            await move(CGPoint(x: 0, y: -(cast.height / 2 + 80)))
+            await sleep(0.4)
+            let seen = NSScreen.pointer, h = NSScreen.screens[0].frame.height
+            say("mouse moved in: handed over \(onHidden()), seen at \(Int(seen.x)),\(Int(h - seen.y)) (middle is \(Int(cast.midX)),\(Int(cast.midY)))")
+            let at = CGEvent(source: nil)?.location ?? .zero
+            for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+                CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: .left)?.post(tap: .cghidEventTap)
+                await sleep(0.06)
+            }
+            await sleep(0.8)
+            say("clicked: still open \(state() == "live"), app in front \(app.isActive)")
+            await move(CGPoint(x: 0, y: cast.height / 2 + 80))
+            await sleep(0.3)
+            say("mouse moved out: given back \(!onHidden())")
+        }
+        env.apps.close()
+        await sleep(2)
+        say("closed: waiting \(env.apps.windowsWaiting), pointer back \(HiddenScreens.pointerOffset == nil)")
+        o.overFullScreen = false
+        env.apps.probe(options: o.options)
+        say("switched off: \(await open())")
+        env.apps.close()
+        await sleep(1)
+        tell(big, "full")
+        await sleep(3)
+        env.apps.putWindowsBack()
+        await sleep(2)
+        say("full screen left: window back \(frame(app) == home), hidden screen \(env.apps.hiddenScreenForProbe.ready ? "on" : "off")")
+        tell(big, "quit")
+        CGWarpMouseCursorPosition(start)
+        CGAssociateMouseAndMouseCursorPosition(1)
         exit(0)
     }
 

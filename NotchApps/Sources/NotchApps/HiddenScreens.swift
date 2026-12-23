@@ -10,6 +10,15 @@ public enum HiddenScreens {
 
     private static let created = OSAllocatedUnfairLock(initialState: Set<CGDirectDisplayID>())
 
+    private static let handedOver = OSAllocatedUnfairLock<CGVector?>(initialState: nil)
+
+    /// While an app is used over a full-screen one, the real pointer is on the hidden screen. This is how far (points,
+    /// y down) from where the person sees it; nil the rest of the time.
+    public internal(set) static var pointerOffset: CGVector? {
+        get { handedOver.withLock { $0 } }
+        set { handedOver.withLock { $0 = newValue } }
+    }
+
     static func add(_ id: CGDirectDisplayID) { created.withLock { _ = $0.insert(id) } }
 
     /// Also true for one that is just going away, or that another copy of Sidekick made.
