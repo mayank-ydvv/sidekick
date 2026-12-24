@@ -564,8 +564,8 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 - Setup and the README say more exactly when Sidekick looks at your screen.
 - Setup no longer says input monitoring is needed for teaching: you can skip it.
 
-## Unreleased
+## 0.21.1 — Apps in the notch: simpler keys, smooth closing
 
 - Apps in the notch: ⌥Space now shows the list of your windows each time. Pick an app, press ⌥Space again to put it back, and it stays out of the notch until you pick it again. Before, the next press brought the same app back. If you liked that, choose "the app i used last" in settings → apps in the notch.
-- Putting an app back from the notch is smooth: the window itself folds into the notch. Before, it turned into a black block that stood still for a moment, and the window could flash up at its own place in front of the app you went back to. For this Sidekick takes one picture of the window as it closes; it's never saved or sent. While a video plays it takes none and uses plain black.
+- Putting an app back from the notch is smooth: the window itself folds into the notch. Before, it turned into a black block that stood still for a moment, and the window could flash up at its own place in front of the app you went back to. For this Sidekick takes one picture of the window as it closes; it's never saved or sent. While a video plays, and for a few minutes after, it takes none and uses plain black.
 - Apps in the notch: a window from another desktop could refuse to open the first time.
