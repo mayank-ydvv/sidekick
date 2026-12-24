@@ -124,7 +124,7 @@ extension GuideDemo {
             var f = GuideFrame(window: .page)
             f.keys = GuideKeys.caps(k.talk)
             f.held = t > 0.5 && t < 3.6
-            f.said = say("where is web app codebase review written?", t, 0.9, 3.0, until: 4.4)
+            f.said = say("where is garden party plans written?", t, 0.9, 3.0, until: 4.4)
             let r = GuideSpot.sidebarRow(1)
             f.mouse = T.track(t, [(7.6, GuideSpot.rest), (8.4, pt(0.5, 0.5))])
             if t >= 3.9 && t < 4.6 { f.buddy = T.fly(beside(GuideSpot.rest), T.around(r, 0), T.p(t, 3.9, 4.6)) }
@@ -309,7 +309,8 @@ extension GuideDemo {
         steps: { k in [(0, "turn it on in settings → apps in the notch"), (1.0, "press \(k.app): the app you used last drops down"),
                        (2.6, "it's the real window, so type and click as usual"),
                        (7.4, "press \(k.app) again, or click somewhere else. the window goes back to its place")] },
-        tips: { k in ["pick favorites in settings: \(k.favorite) opens the first one.",
+        tips: { k in ["the window's own red button closes it for real, like always. to put it back, press \(k.app) again.",
+                      "pick favorites in settings: \(k.favorite) opens the first one.",
                       "or say “open notes in the notch”, and “close the notch app” when you're done.",
                       "if sidekick or your mac stops halfway, the window goes back the next time sidekick starts."] },
         frame: { t, k in

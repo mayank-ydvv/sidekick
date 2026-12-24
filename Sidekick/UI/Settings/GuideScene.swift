@@ -601,7 +601,7 @@ struct GuideWindowView: View {
 /// Where things sit in the mini screen (0–1 across and down), so scripts can point at them.
 enum GuideSpot {
     static let window = CGRect(x: 0.07, y: 0.13, width: 0.86, height: 0.73)
-    static let sidebar = ["inbox", "web app codebase review", "gesture fps notes", "q3 planning"]
+    static let sidebar = ["inbox", "garden party plans", "team updates", "q3 planning"]
     static func sidebarRow(_ i: Int) -> CGRect { CGRect(x: 0.08, y: 0.22 + Double(i) * 0.075, width: 0.24, height: 0.06) }
     static let chart = CGRect(x: 0.37, y: 0.33, width: 0.24, height: 0.3)
     static let checkout = CGRect(x: 0.67, y: 0.68, width: 0.18, height: 0.08)

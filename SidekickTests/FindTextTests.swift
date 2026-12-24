@@ -48,15 +48,15 @@ final class FindTextTests: XCTestCase {
 
     func testSpeechSplitsOrMisspellsAPhrase() {
         // Whisper heard "Code-Based" for "codebase".
-        let target = line("Web app codebase review", 0.05, 0.9, 0.3)
-        let lines = [line("Gesture fps notes", 0.05, 0.8, 0.3), target]
-        let q = FindText.query("Sidekick, Tell me where Web App Code-Based Review is written.")
-        XCTAssertEqual(q, "web app code-based review")
+        let target = line("Toy app codebase review", 0.05, 0.9, 0.3)
+        let lines = [line("Team updates", 0.05, 0.8, 0.3), target]
+        let q = FindText.query("Sidekick, Tell me where Toy App Code-Based Review is written.")
+        XCTAssertEqual(q, "toy app code-based review")
         let hits = FindText.find(q!, in: lines)
         XCTAssertEqual(hits.count, 1)
         XCTAssertEqual(hits[0].minY, target.box.minY, accuracy: 0.001, "circles the right line")
         // Unrelated text doesn't match by accident.
-        XCTAssertTrue(FindText.find("web app code based review", in: [line("Mobile app design review", 0, 0)]).isEmpty)
+        XCTAssertTrue(FindText.find("toy app code based review", in: [line("Mobile app design review", 0, 0)]).isEmpty)
     }
 
     func testAICirclesSnapToTheNearestMatch() {

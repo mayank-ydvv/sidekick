@@ -570,3 +570,5 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 - Apps in the notch: opening an app right after switching "other desktops" on or off no longer closes it again.
 - Apps in the notch: the list of windows is tidy again. The search icon no longer covers the text, the list starts at the top, and the panel is only as tall as it needs to be.
 - Apps in the notch: closing is smooth. When you click another window it stays in view while the notch folds away right away; before, a black square with an icon covered it and stood still for a moment.
+- Apps in the notch: the menu in the notch window says "put it back" instead of "close", and the guide says that the window's own red button really closes it.
+- The README covers apps in the notch, with a picture, and the features added since 0.20.1.

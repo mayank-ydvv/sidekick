@@ -1118,7 +1118,7 @@ final class OverlayController: NSObject, NSMenuDelegate, NSTextFieldDelegate, Ov
             menu.addItem(item)
         }
         menu.addItem(.separator())
-        let close = NSMenuItem(title: "close", action: #selector(closeClicked), keyEquivalent: "w")
+        let close = NSMenuItem(title: "put it back", action: #selector(closeClicked), keyEquivalent: "w")
         close.target = self
         menu.addItem(close)
         workspace.apps.menu = menu
