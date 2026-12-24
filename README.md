@@ -137,9 +137,6 @@ Every key can be changed in settings → voice & shortcuts.
 - Live activity in the notch while it listens, thinks, speaks or works; messages appear in full just below the notch.
 
 ### 🪟 Apps in the notch
-> New, and not in the download yet: it comes with the version after 0.20.4. Until then,
-> [build Sidekick yourself](#build-it-yourself) to try it.
-
 - Drop **any app's real window** down from the notch with **⌥Space** (or "open Notes in the notch") and use it as usual.
   Press the keys again, click somewhere else or say "close the notch app", and it goes back to exactly where it was.
   The window's own red button closes it for real, as it does anywhere else.

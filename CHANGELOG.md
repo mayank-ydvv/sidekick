@@ -543,13 +543,12 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 ## 0.20.4 — The camera mirror is the right way round
 - Fixed the camera mirror showing you the wrong way round the first time you opened it after starting Sidekick. It now always works like a real mirror. Photos you take with it are still saved the normal way round, so text in them is readable.
 
-## Unreleased
-- Fixed menu bar items right beside the notch not taking clicks after a full-screen video had hidden the notch once. It stayed that way until Sidekick restarted.
-- Apps in the notch: open any app's real window under the notch with ⌥Space or by saying "open notes in the notch", use it, and it goes back to exactly where it was. Pick favorites for ⌃⌘1–9, the size, and how it closes. Off until you turn it on in settings → apps in the notch. If Sidekick or your Mac stops while a window is there, it is put back the next time Sidekick starts. Built on the open-source app Dropy (MIT).
+## 0.21.0 — Any app in the notch, and a long list of fixes
+- Apps in the notch: open any app's real window under the notch with ⌥Space or by saying "open notes in the notch", use it, and press the keys again to put it back exactly where it was. Pick favorites for ⌃⌘1–9, the size, and how it closes. Off until you turn it on in settings → apps in the notch. If Sidekick or your Mac stops while a window is there, it is put back the next time Sidekick starts. Built on the open-source app Dropy (MIT).
 - Apps in the notch also open from other desktops, through a hidden screen that exists only while it's needed. Netflix and other protected video won't play next to one, so it's removed when a video starts and never made while you're watching. "Keep favorites ready" leaves your last favorite waiting there, so it opens faster. Both have a switch.
 - Apps in the notch work over a full-screen app: the window is shown live there, and the mouse is handed to it while it's over the window. macOS shows its recording indicator meanwhile; nothing is saved or sent. It has its own switch.
 - Choose how apps come out of the notch: rapid, balanced or smooth, or make your own in the animation studio. Drag the curve or draw it, watch it play, try it on the real notch, and share it as a short code. Codes from Dropy work too. Animations are small files, so an AI or `Sidekick animation help` in a terminal can make them as well.
-- Apps in the notch open and close more smoothly. Moving the app's window no longer makes Sidekick wait, and Sidekick remembers the size each app really takes, so the outline doesn't jump at the end.
+- Fixed menu bar items right beside the notch not taking clicks after a full-screen video had hidden the notch once. It stayed that way until Sidekick restarted.
 - A full check of the app fixed a long list of problems:
   - Tasks: a command that prints a lot, waits for an answer or starts something in the background no longer hangs the task. A cancelled task can't write into the next one. More commands that delete or send things ask first, and a long command can be read in full before you allow it. Files can't be saved outside the task's folder through a link. Searching Apple Notes finds notes again. Tables keep codes like "007" as they are.
   - Connections: a tool server that quits is started again instead of using the processor or closing Sidekick, and two servers with the same tool name both work.
@@ -559,16 +558,8 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
   - Chat: a reply no longer shows up in another chat when you switch while it's being written. Pictures from a browser can be pasted and dropped. A reply that was cut off says so.
   - Routines and timers: "every day at 9am" and "every monday at 8:00" work, no minute is skipped, and timers and morning suggestions are right after the Mac slept.
   - Notch: the low battery alert no longer misses its moment, the resize arrows don't stay behind, calendar events load without holding up the notch, and calls are noticed with headphones connected later.
-  - Apps in the notch: when an app stops answering while its window is moving back, Sidekick now finishes the move once it answers. The animation studio stops playing when you close it, and opens where you left it.
   - Shortcuts: closing settings while recording a shortcut no longer switches all of Sidekick's keys off.
   - Your files: changes you make by hand to your memory files are kept, a notes page, saved keys or quick notes that can't be read are set aside instead of overwritten, a new skill never replaces one with the same name, and deleted skills and your buddies' files go to the Trash.
-- Over a full-screen app, the cursor in the notch now changes between the pointing, open and closed hand.
 - Setup now says plainly that your voice is turned into text on your Mac, or by Groq if you add a Groq key. It used to say audio always stays on your Mac.
-- The guide draws the space key as one key, and its demo names the right button color.
 - Setup and the README say more exactly when Sidekick looks at your screen.
 - Setup no longer says input monitoring is needed for teaching: you can skip it.
-- Apps in the notch: opening an app right after switching "other desktops" on or off no longer closes it again.
-- Apps in the notch: the list of windows is tidy again. The search icon no longer covers the text, the list starts at the top, and the panel is only as tall as it needs to be.
-- Apps in the notch: closing is smooth. When you click another window it stays in view while the notch folds away right away; before, a black square with an icon covered it and stood still for a moment.
-- Apps in the notch: the menu in the notch window says "put it back" instead of "close", and the guide says that the window's own red button really closes it.
-- The README covers apps in the notch, with a picture, and the features added since 0.20.1.

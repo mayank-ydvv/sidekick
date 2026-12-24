@@ -35,7 +35,7 @@ python3 - "$WORK/changes.md" "$FEED/Sidekick-$VERSION.html" <<'PY'
 import html, re, sys
 out = []
 for line in open(sys.argv[1]):
-    line = line.rstrip()
+    line = line.strip()  # indented points too
     if not line.startswith("- "): continue
     t = html.escape(line[2:])
     t = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t)
