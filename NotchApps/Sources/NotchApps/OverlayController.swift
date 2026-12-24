@@ -130,7 +130,9 @@ final class OverlayController: NSObject, NSMenuDelegate, NSSearchFieldDelegate, 
     private var displays: [DisplayConfiguration] = []
 
     private func displayConfigurations() -> [DisplayConfiguration] {
-        NSScreen.screens.filter { stage?.ownedDisplayIDs.contains(Self.displayID(of: $0)) != true }.map {
+        // Also not one left by the copy before this one (the setting was just changed): it's about to go, and that
+        // must not look like a real screen being unplugged.
+        NSScreen.screens.filter { !HiddenScreens.contains(Self.displayID(of: $0)) }.map {
             DisplayConfiguration(id: Self.displayID(of: $0), frame: $0.frame, visibleFrame: $0.visibleFrame,
                                  scale: $0.backingScaleFactor, refreshRate: $0.maximumFramesPerSecond)
         }.sorted { $0.id < $1.id }
@@ -232,7 +234,7 @@ final class OverlayController: NSObject, NSMenuDelegate, NSSearchFieldDelegate, 
     /// The real pointer is on the hidden Stage during Live interaction. Reopening
     /// must still target the physical display the person is looking at.
     private var screenForOpening: NSScreen? {
-        let real = NSScreen.screens.filter { stage?.ownedDisplayIDs.contains(Self.displayID(of: $0)) != true }
+        let real = NSScreen.screens.filter { !HiddenScreens.contains(Self.displayID(of: $0)) }
         if let pointed = real.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) { return pointed }
         if let overlayScreen, let existing = real.first(where: { Self.displayID(of: $0) == Self.displayID(of: overlayScreen) }) {
             return existing

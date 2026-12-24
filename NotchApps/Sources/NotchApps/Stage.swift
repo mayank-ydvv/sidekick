@@ -31,9 +31,6 @@ final class Stage {
 
     private var display: NSObject?
     private(set) var displayID: CGDirectDisplayID?
-    /// Includes a Stage still being announced/removed by WindowServer. Keeping its
-    /// ID after removal prevents a late NSScreen notification treating it as hardware.
-    private(set) var ownedDisplayIDs: Set<CGDirectDisplayID> = []
     private var curtain: NSPanel?
     private var barrier: EventTapRegistration?
     private var screenObserver: NotificationObservation?
@@ -115,7 +112,7 @@ final class Stage {
         }) else { throw Failure.refused }
         display = object
         let id = DropyStageDisplayID(object)
-        ownedDisplayIDs.insert(id)
+        // Never taken out again: macOS may still announce it after it's gone, and it must not pass for a real one then.
         HiddenScreens.add(id)
         // macOS reports a new display asynchronously; once it took over 3 s (spike S1).
         // Wait for the report rather than assume.

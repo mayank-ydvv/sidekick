@@ -232,7 +232,7 @@ enum AppsProbe {
         func open() async -> String {
             let t = Date()
             env.apps.openForProbe(id)
-            while Date().timeIntervalSince(t) < 12, !["docked", "live", "viewing"].contains(state()), !state().hasPrefix("failed") { await sleep(0.02) }
+            while Date().timeIntervalSince(t) < 12, !["docked", "live", "viewing", "dockedElsewhere"].contains(state()), !state().hasPrefix("failed") { await sleep(0.02) }
             return "\(state()) after \(Int(Date().timeIntervalSince(t) * 1000)) ms"
         }
         tell(big, "front")
@@ -280,11 +280,14 @@ enum AppsProbe {
         say("closed: waiting \(env.apps.windowsWaiting), pointer back \(HiddenScreens.pointerOffset == nil)")
         o.overFullScreen = false
         env.apps.probe(options: o.options)
+        tell(id, "restarted")
         say("switched off: \(await open())")
         env.apps.close()
         await sleep(1)
+        tell(id, "closed")
         tell(big, "full")
         await sleep(3)
+        tell(id, "full screen left")
         env.apps.putWindowsBack()
         await sleep(2)
         say("full screen left: window back \(frame(app) == home), hidden screen \(env.apps.hiddenScreenForProbe.ready ? "on" : "off")")

@@ -567,3 +567,4 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 - The guide draws the space key as one key, and its demo names the right button color.
 - Setup and the README say more exactly when Sidekick looks at your screen.
 - Setup no longer says input monitoring is needed for teaching: you can skip it.
+- Apps in the notch: opening an app right after switching "other desktops" on or off no longer closes it again.
