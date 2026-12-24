@@ -165,7 +165,9 @@ final class NativeSession: NSObject {
                 return
             }
             guard isCurrent(request), let docked = dock.current, let screen = host.overlayScreen else { return }
-            guard dock.onActiveSpace else {
+            // On the hidden screen counts as here: it was brought over a moment ago, and `place` takes it from there. (Its
+            // desktop may not be listed yet when that screen is new.)
+            guard dock.onActiveSpace || dock.isStaged else {
                 showElsewhere(docked)
                 return
             }

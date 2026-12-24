@@ -567,3 +567,4 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 ## Unreleased
 
 - Apps in the notch: ⌥Space now shows the list of your windows each time. Pick an app, press ⌥Space again to put it back, and it stays out of the notch until you pick it again. Before, the next press brought the same app back. If you liked that, choose "the app i used last" in settings → apps in the notch.
+- Apps in the notch: a window from another desktop could refuse to open the first time.
