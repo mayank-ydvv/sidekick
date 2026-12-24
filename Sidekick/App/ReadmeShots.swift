@@ -68,6 +68,11 @@ enum ReadmeShots {
         await settle(1.0)
         save(NSApp.windows.first { $0.title == "sidekick settings" }?.contentView?.superview, "settings-shortcuts", dir)
 
+        // The guide's own drawing of an app in the notch: the real thing would show one of your windows.
+        let keys = GuideKeys(SettingsData()), apps = GuideDemo.appsInNotch.frame(5.4, keys)
+        await UISnapshot.render(GuideScene(frame: apps, prev: apps, style: SettingsData().cursor),
+                                size: CGSize(width: 540, height: 320), "notch-apps", dir)
+
         print("README done → \(dir.path)"); fflush(stdout)
         exit(0)
     }

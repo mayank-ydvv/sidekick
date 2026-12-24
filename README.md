@@ -32,6 +32,11 @@ macOS 14.2+ on Apple silicon · free · updates itself · [all releases](https:/
   <br><sub>Chat right from the notch, with code blocks, history and search.</sub>
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/notch-apps.png" width="760" alt="Drawing of a Notes window hanging from the notch over a web page">
+  <br><sub>Open any app's window under the notch, use it, and it goes back where it was. (A drawing from the built-in guide.)</sub>
+</p>
+
 <table>
   <tr>
     <td width="50%" align="center">
@@ -75,6 +80,7 @@ Settings → **guide** shows a short animated demo of every feature, drawn with 
 | Hold **fn⌃**, circle something, say "reply saying yes", let go | It writes the text and types it in |
 | Triple-tap **⌃** | Always listening on or off |
 | **⌃⌘A**, or hover the notch | Notch chat |
+| **⌥Space** (once turned on) | The app you used last drops down from the notch; again, or a click elsewhere, puts it back |
 | Select text, press **⌃⇧⌘G / S / T / U / E** | Fix grammar, shorten, translate, summarize, explain |
 | **esc** | Stop whatever Sidekick is doing |
 
@@ -84,7 +90,8 @@ Every key can be changed in settings → voice & shortcuts.
 
 ### 🎙️ Talk to your Mac
 - **Hold ⌃⌥ and ask anything** — "what's on my screen?", "how do I export this as PDF?", "open github on chrome".
-- **Sees your screen** — a screenshot is taken only while you hold the hotkey, kept in memory, never written to disk.
+- **Sees your screen** when you ask it something. The screenshot is kept in memory and never written to disk
+  ([exactly when](#privacy)).
 - **Answers out loud** with a natural offline voice (Kokoro "Heart" and 7 other soft voices; a Hindi voice for Hindi replies).
   Talk to it → it talks back. Type to it → it replies in text only.
 - **Talks like a friend**, not a robot: warm, short, follows up — and always replies in the language you used
@@ -94,13 +101,16 @@ Every key can be changed in settings → voice & shortcuts.
 - **Circle to ask** — while holding ⌃⌥, move the mouse around the thing you mean (no click needed) and ask
   "what does this mean?". Sidekick sees exactly what you circled. Works with the dictation key too: circle an email,
   say "reply saying yes, Tuesday works", and the reply is typed where you are.
+- **Hears you with AirPods** — Bluetooth microphones cut off the start of what you say, so Sidekick listens with the Mac's
+  own microphone while you keep hearing it in them. There's a switch in settings → voice & shortcuts.
 
 ### 👉 Points, draws and teaches
 - A small red cursor follows your pointer (and hides with it while you type). When an answer involves a place on screen
   it **flies there and points**, snapping to the real button via the Accessibility tree. It can also circle, highlight and
   draw arrows.
 - **"Where is … written?"** — it finds the text on your screen instantly, flies over and draws a circle around it.
-  Move your mouse and the circle goes away.
+  Move your mouse and the circle goes away. "Mark cart, total and help" draws on all of them at once, and circle, highlight and
+  underline work too.
 - **Cursor designs** — pick from classic, neon, cute and playful looks (hearts, a ghost, a pixel arrow, rainbow, emoji…)
   with trails like sparkles and bubbles, or make and save your own in settings → cursor.
 - **Teaching mode** — "teach me to make a pivot table" runs a step-by-step lesson that waits for you to click the right
@@ -122,14 +132,26 @@ Every key can be changed in settings → voice & shortcuts.
 - Hover the notch (or press **⌃⌘A**) for a chat window that grows out of the notch. Resizable, can pop out into a window.
 - Markdown with code blocks and tables, readable math (no raw LaTeX), attachments, full-text search, pinned chats.
 - **Automatically looks at your screen** when your message is about it ("solve the first question on my screen").
+- The same panel has your music, weather, next event, timers, notes, clipboard history, a file tray and a camera mirror.
+  Click the music card to jump to what's playing, even to the exact browser tab.
 - Live activity in the notch while it listens, thinks, speaks or works; messages appear in full just below the notch.
 
 ### 🪟 Apps in the notch
-- Drop **any app's real window** down from the notch with **⌥Space** (or "open Notes in the notch"), use it, and it
-  goes back to exactly where it was. Favorites get ⌃⌘1–9. Off until you turn it on in Settings → apps in the notch.
-- Works with windows on other desktops, and over a full-screen app. Each has its own switch.
-- Pick how it opens, or draw your own motion in the **animation studio** and share it as a code.
+> New, and not in the download yet: it comes with the version after 0.20.4. Until then,
+> [build Sidekick yourself](#build-it-yourself) to try it.
+
+- Drop **any app's real window** down from the notch with **⌥Space** (or "open Notes in the notch") and use it as usual.
+  Press the keys again, click somewhere else or say "close the notch app", and it goes back to exactly where it was.
+  The window's own red button closes it for real, as it does anywhere else.
+- **Turn it on** in settings → apps in the notch (it needs the Accessibility permission). There you also pick the size, how it
+  closes, and whether the keys open the app you used last or a list of your windows you can search.
+- **Favorites** open with ⌃⌘1–9. Add or remove them in the same settings.
+- **Other desktops and full screen**: it brings over a window from another desktop, and works over a full-screen app. Each has
+  its own switch, and both need "Displays have separate Spaces" on in System Settings → Desktop & Dock.
+- **Your own motion**: pick how apps come out of the notch, or draw it in the **animation studio** and share it as a code.
 - Every move is written down first, so a window goes home even if Sidekick or the Mac stops halfway.
+- **Good to know**: while protected video like Netflix is playing, windows from other desktops stay where they are, so the video
+  keeps playing. If you quit Sidekick with an app open over a full-screen one, its window can end up on your first desktop.
 
 ### ⌨️ Dictation
 - Hold **fn⌃** to dictate into any app (double-tap for hands-free). Cleans up filler words, learns from your
@@ -264,7 +286,7 @@ Sidekick/
   UI/         notch, chat, overlay cursor & annotations, settings, onboarding
   Resources/  prompts, skills, per-app tips
 NotchApps/      apps in the notch: moves other apps' windows in and puts them back (from Dropy)
-SidekickTests/  550+ unit tests
+SidekickTests/  590+ unit tests
 ```
 
 ---

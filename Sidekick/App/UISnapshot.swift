@@ -152,7 +152,7 @@ extension UISnapshot {
         exit(0)
     }
 
-    private static func render<V: View>(_ view: V, size: CGSize, _ name: String, _ dir: URL) async {
+    static func render<V: View>(_ view: V, size: CGSize, _ name: String, _ dir: URL) async {
         let w = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: size.width, height: size.height), styleMask: [.borderless],
                          backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false
