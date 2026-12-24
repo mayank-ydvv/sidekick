@@ -22,7 +22,7 @@ public struct NotchAppsOptions: Equatable, Sendable {
     /// How the number keys look in the window menu ("⌃⌘").
     public var favoriteKeys: String
 
-    public init(favorites: [String] = [], opensLastApp: Bool = true, size: Size = .medium,
+    public init(favorites: [String] = [], opensLastApp: Bool = false, size: Size = .medium,
                 closing: Closing = .clickOutside, otherDesktops: Bool = true, keepsReady: Bool = false,
                 overFullScreen: Bool = true, favoriteKeys: String = "⌃⌘") {
         self.favorites = favorites
@@ -187,7 +187,7 @@ public final class NotchApps {
     /// Whether macOS lets Sidekick move windows.
     public static var canMoveWindows: Bool { WindowPlacer.isTrusted }
 
-    /// The main shortcut: opens the last app (or the list), or closes.
+    /// The main shortcut: opens the list (or the last app), or puts the open app back.
     public func toggle() { overlay.toggle() }
 
     /// Opens this app under the notch, starting it first when needed. Closes it when it's already there.

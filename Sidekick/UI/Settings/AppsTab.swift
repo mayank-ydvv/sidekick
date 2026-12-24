@@ -38,9 +38,9 @@ struct AppsTab: View {
                                    problem: { env.settings.data.apps.chordProblem($0, home: env.settings.data.homeChord, commands: env.settings.data.aiCommands) },
                                    set: { env.settings.data.apps.chord = $0 })
                     }
-                    Picker("it opens", selection: $s.data.apps.opensLastApp) {
-                        Text("the app i used last").tag(true)
+                    Picker("it opens", selection: $s.data.apps.reopensLastApp) {
                         Text("a list of my windows").tag(false)
+                        Text("the app i used last").tag(true)
                     }
                     Picker("it closes", selection: $s.data.apps.closing) {
                         Text("when i click somewhere else").tag(NotchAppsOptions.Closing.clickOutside)

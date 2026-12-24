@@ -563,3 +563,7 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 - Setup now says plainly that your voice is turned into text on your Mac, or by Groq if you add a Groq key. It used to say audio always stays on your Mac.
 - Setup and the README say more exactly when Sidekick looks at your screen.
 - Setup no longer says input monitoring is needed for teaching: you can skip it.
+
+## Unreleased
+
+- Apps in the notch: ⌥Space now shows the list of your windows each time. Pick an app, press ⌥Space again to put it back, and it stays out of the notch until you pick it again. Before, the next press brought the same app back. If you liked that, choose "the app i used last" in settings → apps in the notch.

@@ -306,10 +306,11 @@ extension GuideDemo {
         id: "apps", title: "apps in the notch", icon: "macwindow",
         blurb: "Drop any app's real window down from the notch, use it, and it goes back to exactly where it was.",
         duration: 10.5,
-        steps: { k in [(0, "turn it on in settings → apps in the notch"), (1.0, "press \(k.app): the app you used last drops down"),
-                       (2.6, "it's the real window, so type and click as usual"),
+        steps: { k in [(0, "turn it on in settings → apps in the notch"), (1.0, "press \(k.app) and pick an app from the list"),
+                       (2.9, "it's the real window, so type and click as usual"),
                        (7.4, "press \(k.app) again, or click somewhere else. the window goes back to its place")] },
         tips: { k in ["the window's own red button closes it for real, like always. to put it back, press \(k.app) again.",
+                      "want \(k.app) to bring back the same app each time? choose “the app i used last” in settings.",
                       "pick favorites in settings: \(k.favorite) opens the first one.",
                       "or say “open notes in the notch”, and “close the notch app” when you're done.",
                       "if sidekick or your mac stops halfway, the window goes back the next time sidekick starts."] },
@@ -317,10 +318,11 @@ extension GuideDemo {
             var f = GuideFrame(window: .page)
             f.keys = GuideKeys.caps(k.app)
             f.held = (t > 0.9 && t < 1.3) || (t > 7.3 && t < 7.7)
-            let inside = pt(0.56, 0.42)
-            f.mouse = T.track(t, [(1.6, GuideSpot.rest), (2.5, inside), (7.8, inside), (8.8, GuideSpot.rest)])
-            f.click = clicked(t, at: 2.6)
-            f.notch = t > 1.1 && t < 7.5
+            let row = pt(0.30, 0.11), inside = pt(0.56, 0.42)
+            f.mouse = T.track(t, [(1.3, GuideSpot.rest), (2.1, row), (2.7, row), (3.1, inside), (7.8, inside), (8.8, GuideSpot.rest)])
+            f.click = clicked(t, at: 2.3)
+            f.notch = t > 1.1 && t < 2.4 ? .card(title: "open in the notch", text: "Notes\nSafari\nCalendar")
+                : t > 1.1 && t < 7.5
                 ? .app(title: "Notes", lines: ["Shopping", "• milk", "• bread"],
                        typing: "• " + T.typed("coffee, the good one", T.lin(t, 3.2, 5.4))) : .idle
             return f

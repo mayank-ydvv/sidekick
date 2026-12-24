@@ -9,8 +9,10 @@ struct AppsInNotchSettings: Codable, Equatable {
     var chord = KeyChord(keyCode: kVK_Space, modifiers: [.option])
     /// Bundle ids; the first nine have number keys.
     var favorites: [String] = []
-    /// The shortcut opens the app you used last; off shows the list of windows.
-    var opensLastApp = true
+    /// The shortcut brings back the app you used last instead of the list of windows. Off, an app you put back is out
+    /// of the notch until you pick it again. (0.21.0 saved this as "opensLastApp", on unless you changed it; that value
+    /// isn't read, so everyone starts with the list.)
+    var reopensLastApp = false
     var size: NotchAppsOptions.Size = .medium
     var closing: NotchAppsOptions.Closing = .clickOutside
     /// Also opens windows that are on another desktop, through a hidden screen.
@@ -31,7 +33,7 @@ struct AppsInNotchSettings: Codable, Equatable {
         if let v = try? c.decodeIfPresent(Bool.self, forKey: .on) { on = v }
         if let v = try? c.decodeIfPresent(KeyChord.self, forKey: .chord) { chord = v }
         if let v = try? c.decodeIfPresent([String].self, forKey: .favorites) { favorites = v }
-        if let v = try? c.decodeIfPresent(Bool.self, forKey: .opensLastApp) { opensLastApp = v }
+        if let v = try? c.decodeIfPresent(Bool.self, forKey: .reopensLastApp) { reopensLastApp = v }
         if let v = try? c.decodeIfPresent(NotchAppsOptions.Size.self, forKey: .size) { size = v }
         if let v = try? c.decodeIfPresent(NotchAppsOptions.Closing.self, forKey: .closing) { closing = v }
         if let v = try? c.decodeIfPresent(Bool.self, forKey: .otherDesktops) { otherDesktops = v }
@@ -75,7 +77,7 @@ struct AppsInNotchSettings: Codable, Equatable {
     }
 
     var options: NotchAppsOptions {
-        NotchAppsOptions(favorites: favorites, opensLastApp: opensLastApp, size: size, closing: closing,
+        NotchAppsOptions(favorites: favorites, opensLastApp: reopensLastApp, size: size, closing: closing,
                          otherDesktops: otherDesktops, keepsReady: keepsReady, overFullScreen: overFullScreen,
                          favoriteKeys: Self.favoriteModifiers.symbols)
     }

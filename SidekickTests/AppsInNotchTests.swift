@@ -55,6 +55,17 @@ final class AppsInNotchTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(SettingsData.self, from: JSONEncoder().encode(all)).apps, s)
     }
 
+    func testTheKeysShowTheListUnlessAskedForTheLastApp() throws {
+        XCTAssertFalse(on().options.opensLastApp)
+        // 0.21.0 saved "opensLastApp": true for everyone who never touched the choice.
+        let old = try JSONDecoder().decode(AppsInNotchSettings.self, from: Data(#"{"on":true,"opensLastApp":true}"#.utf8))
+        XCTAssertFalse(old.options.opensLastApp)
+        var s = on()
+        s.reopensLastApp = true
+        let saved = try JSONDecoder().decode(AppsInNotchSettings.self, from: JSONEncoder().encode(s))
+        XCTAssertTrue(saved.options.opensLastApp)
+    }
+
     func testHiddenScreenStaysOnlyForFavoritesKeptReady() {
         var s = on(["com.example.one"])
         XCTAssertTrue(s.options.otherDesktops)

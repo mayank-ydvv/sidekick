@@ -144,7 +144,7 @@ enum AppsProbe {
     }
 
     /// Presses the shortcut you chose, then ⌃⌘1, as a keyboard would, so the whole way from the key to the window is
-    /// checked. The test app has to be in front: the shortcut opens the app used last.
+    /// checked. The shortcut shows the list; the app is picked by typing its name, put back, and has to stay out.
     private static func keys(_ env: AppEnvironment, _ app: NSRunningApplication, _ home: CGRect, _ id: String, _ say: (String) -> Void) async {
         let mine = env.settings.data.apps
         say("switched on \(mine.on), shortcut \(mine.chord.symbols), listening for keys \(env.hotkeys.isRunning), "
@@ -178,8 +178,27 @@ enum AppsProbe {
         env.settings.data.apps = on
         env.applyHotkeys()
         await sleep(0.5)
-        for (name, chord) in [("shortcut", on.chord), ("⌃⌘1", KeyChord(keyCode: kVK_ANSI_1, modifiers: [.control, .command]))] {
+        func type(_ text: String) {
+            for c in text.utf16 {
+                for down in [true, false] {
+                    let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)
+                    e?.keyboardSetUnicodeString(stringLength: 1, unicodeString: [c])
+                    e?.post(tap: .cghidEventTap)
+                }
+            }
+        }
+        for (name, chord) in [("shortcut", on.chord), ("⌃⌘1", KeyChord(keyCode: kVK_ANSI_1, modifiers: [.control, .command])), ("shortcut after the favorite", on.chord)] {
             press(chord)
+            if chord == on.chord {
+                say("\(name): \(await state(["selecting"], 4))")
+                await sleep(1.5)
+                let now = env.apps.stateForProbe?.state ?? "none"
+                say("\(name): still the list \(now == "selecting"), window untouched \(frame(app) == home), keyboard here \(NSApp.keyWindow != nil)")
+                guard now == "selecting", NSApp.keyWindow != nil else { env.apps.close(); break }
+                type(app.localizedName ?? "")
+                await sleep(0.4)
+                press(KeyChord(keyCode: kVK_Return, modifiers: []))
+            }
             say("\(name): \(await state(["docked", "live", "viewing"], 8))")
             await sleep(0.8)
             say("\(name): window \(frame(app).map(String.init(describing:)) ?? "gone")")

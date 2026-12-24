@@ -80,7 +80,7 @@ Settings → **guide** shows a short animated demo of every feature, drawn with 
 | Hold **fn⌃**, circle something, say "reply saying yes", let go | It writes the text and types it in |
 | Triple-tap **⌃** | Always listening on or off |
 | **⌃⌘A**, or hover the notch | Notch chat |
-| **⌥Space** (once turned on) | The app you used last drops down from the notch; again, or a click elsewhere, puts it back |
+| **⌥Space** (once turned on) | Pick an app and it drops down from the notch; **⌥Space** again, or a click elsewhere, puts it back |
 | Select text, press **⌃⇧⌘G / S / T / U / E** | Fix grammar, shorten, translate, summarize, explain |
 | **esc** | Stop whatever Sidekick is doing |
 
@@ -138,10 +138,11 @@ Every key can be changed in settings → voice & shortcuts.
 
 ### 🪟 Apps in the notch
 - Drop **any app's real window** down from the notch with **⌥Space** (or "open Notes in the notch") and use it as usual.
-  Press the keys again, click somewhere else or say "close the notch app", and it goes back to exactly where it was.
+  The keys show a list of your windows you can search. Press them again, click somewhere else or say "close the notch app",
+  and the app goes back to exactly where it was. The next press shows the list again.
   The window's own red button closes it for real, as it does anywhere else.
 - **Turn it on** in settings → apps in the notch (it needs the Accessibility permission). There you also pick the size, how it
-  closes, and whether the keys open the app you used last or a list of your windows you can search.
+  closes, and whether the keys show the list or bring back the app you used last.
 - **Favorites** open with ⌃⌘1–9. Add or remove them in the same settings.
 - **Other desktops and full screen**: it brings over a window from another desktop, and works over a full-screen app. Each has
   its own switch, and both need "Displays have separate Spaces" on in System Settings → Desktop & Dock.
