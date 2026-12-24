@@ -236,6 +236,26 @@ final class WindowDock {
     }
 
     /// Brings another app to the front, e.g. the one the person was in before.
+    /// The same without waiting for the app on the main thread: a busy one held up the closing animation's first frames.
+    static func bringForward(_ pid: pid_t, while stillWanted: @escaping @MainActor () -> Bool) async {
+        guard stillWanted() else { return }
+        await WindowMover.makeFrontmost(pid)
+        if stillWanted(), NSWorkspace.shared.frontmostApplication?.processIdentifier != pid {
+            NSRunningApplication(processIdentifier: pid)?.activate()
+        }
+    }
+
+    /// Until a window of the app is in front of the window, or a moment has passed. At once when it has none on screen.
+    static func waitUntilInFront(_ pid: pid_t, of windowID: UInt32) async {
+        for _ in 0..<20 {
+            let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+            let mine = rows.firstIndex { $0[kCGWindowNumber as String] as? UInt32 == windowID }
+            let theirs = rows.firstIndex { $0[kCGWindowOwnerPID as String] as? pid_t == pid && $0[kCGWindowLayer as String] as? Int == 0 }
+            guard let mine, let theirs, mine < theirs else { return }
+            try? await Task.sleep(for: .milliseconds(4))
+        }
+    }
+
     static func activateApplication(_ pid: pid_t) {
         AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), kAXFrontmostAttribute as CFString,
                                      kCFBooleanTrue)
@@ -246,7 +266,7 @@ final class WindowDock {
 
     // MARK: Waiting on the Stage
 
-    private func moveToStageNow() async throws {
+    private func moveToStageNow(_ departure: Departure? = nil) async throws {
         guard var docked = current else { throw DockError.nothingDocked }
         guard let stage, stage.isReady, let slot = stage.slot(for: docked.frame.size) else {
             throw DockError.windowUnreachable("noStage")
@@ -261,7 +281,12 @@ final class WindowDock {
         // Marked first: the observer ignores Dropy's own moves of a staged window.
         docked.isStaged = true
         current = docked
+        let shown = docked.frame.origin
         try WindowPlacer.setPosition(slot, of: docked.element)
+        if let departure {
+            await WindowMover.left(shown, windowID: identity.windowID)
+            departure.left()
+        }
         try? await Task.sleep(for: .milliseconds(30))
         let observed = try WindowPlacer.readState(docked.element, identity: identity)
         entry.applied = observed
@@ -327,44 +352,67 @@ final class WindowDock {
 
     /// Covering and restoration are one queued operation belonging to the closing
     /// session. Reserving it before suspension also closes an in-flight adoption.
-    /// `coverFade` is how long `willRestore`'s cover takes to hide the window.
-    func finishSession(_ session: UUID, coverFade: TimeInterval = 0, putsBack: Bool = true,
+    /// `willRestore` returns once its cover hides the window.
+    ///
+    /// `didLeave` comes as soon as the window is out from under the overlay (or won't be moved at all), always before
+    /// `didRestore`: its size, the check and the records follow while the outline already folds.
+    func finishSession(_ session: UUID, putsBack: Bool = true,
                        keepsOnStage: @escaping @MainActor (WindowIdentity) -> Bool = { _ in false },
-                       willRestore: @escaping @MainActor (Docked) -> Void = { _ in },
+                       willRestore: @escaping @MainActor (Docked) async -> Void = { _ in },
+                       didLeave: @escaping @MainActor () -> Void = {},
                        didRestore: @escaping @MainActor (pid_t?, Bool) -> Void = { _, _ in }) -> Task<Void, Never> {
-        operations.finish(session, ifUnowned: { didRestore(nil, false) }) { [self] in
-            guard let docked = current else { didRestore(nil, false); return }
+        operations.finish(session, ifUnowned: { didLeave(); didRestore(nil, false) }) { [self] in
+            guard let docked = current else { didLeave(); didRestore(nil, false); return }
             var stages = false
             if putsBack {
-                if let latest = current { willRestore(latest) }
-                // The window leaves while the last of the cover fades in, so nothing stands still in between.
-                let covered = CACurrentMediaTime() + coverFade
-                if coverFade > 0 { try? await Task.sleep(for: .seconds(coverFade * 0.6)) }
-                // Pinning may change while the cover fades in.
+                await willRestore(docked)
+                let departure = Departure(didLeave)
+                // Read now: pinning may have changed while the cover came.
                 stages = stage?.isReady == true && keepsOnStage(docked.identity)
                 if stages {
-                    do { try await moveToStageNow() }
-                    catch { await sendHomeNow() }
+                    do { try await moveToStageNow(departure) }
+                    catch { await sendHomeNow(departure) }
                 } else {
-                    await sendHomeNow()
+                    await sendHomeNow(departure)
                 }
-                let left = covered - CACurrentMediaTime()
-                if left > 0 { try? await Task.sleep(for: .seconds(left)) }
+                departure.left()
+            } else {
+                didLeave()
             }
             didRestore(docked.identity.processID, stages && current?.isStaged == true)
         }
     }
 
-    private func sendHomeNow() async {
+    /// Who hears that a closing overlay's window is gone.
+    @MainActor
+    private final class Departure {
+        private var onLeave: (@MainActor () -> Void)?
+
+        init(_ onLeave: @escaping @MainActor () -> Void) { self.onLeave = onLeave }
+
+        /// The first call counts.
+        func left() {
+            onLeave?()
+            onLeave = nil
+        }
+    }
+
+    /// The docked window's own desktop isn't the one showing, so it waits on the Stage for it.
+    var goesToAnotherDesktop: Bool {
+        guard let home = current?.homeSpace, stage?.isReady == true else { return false }
+        return Self.isElsewhere(home)
+    }
+
+    private func sendHomeNow(_ departure: Departure? = nil) async {
         guard let docked = current else { return }
-        guard let home = docked.homeSpace, Self.isElsewhere(home), stage?.isReady == true else {
-            await release(docked)
+        guard goesToAnotherDesktop else {
+            await release(docked, departure)
             return
         }
         do {
-            try await moveToStageNow()
+            try await moveToStageNow(departure)
         } catch {
-            await release(docked)
+            await release(docked, departure)
             return
         }
         guard let waiting = current else { return }
@@ -416,7 +464,7 @@ final class WindowDock {
 
     /// Puts the window back without holding up the main thread. The rules are `WindowPlacer.restore`'s, and anything
     /// but a plain move back (hidden, minimized, moved by the person, no answer) is left to it.
-    private func release(_ docked: Docked) async {
+    private func release(_ docked: Docked, _ departure: Departure? = nil) async {
         stopObserving()
         current = nil
         guard let entry = existingEntry(docked.identity) else { return }
@@ -431,7 +479,10 @@ final class WindowDock {
             var moving = entry
             moving.applicationConfirmed = false
             if (try? journal.upsert(moving)) != nil {
-                let landed = await WindowMover.move(docked.element, to: frame)
+                let leaving = departure.map { departure in
+                    WindowMover.Leaving(windowID: docked.identity.windowID, origin: docked.frame.origin) { departure.left() }
+                }
+                let landed = await WindowMover.move(docked.element, to: frame, leaving: leaving)
                 guard goingHome == docked.identity else { return }
                 if let landed, abs(landed.minX - frame.minX) <= 2, abs(landed.minY - frame.minY) <= 2 {
                     if (try? journal.remove(docked.identity)) != nil { outcome = .decided(decision) }

@@ -3,8 +3,8 @@ import DropyCore
 
 /// Full App interaction: the chosen app's real window moves into the overlay and its
 /// app comes to the front, so the person uses it exactly as usual. A cover with the
-/// app's icon hides the window's place while it moves in and out. Nothing is captured,
-/// not even a picture of the window (see `WindowCover`). Closing puts a pinned app's window on the
+/// app's icon hides the window's place while it moves in, and a picture of the window
+/// while it moves out (`WindowPicture`). Nothing else is captured. Closing puts a pinned app's window on the
 /// Stage, ready for the next opening from any desktop, and any other window back
 /// where it was.
 @MainActor
@@ -17,6 +17,7 @@ final class NativeSession: NSObject {
     private var monitors: [EventMonitor] = []
     private var session: UUID?
     private var permissionWatch: RepeatingTimer?
+    private let picture = WindowPicture()
 
     init(host: OverlaySessionHost, journal: PlacementJournal, stage: Stage?) {
         self.host = host
@@ -223,6 +224,7 @@ final class NativeSession: NSObject {
         updateHole()
         installWatchers()
         uncover()
+        if let id = dock.current?.identity.windowID { picture.prepare(id) }
         NSLog("notch apps: dock: live body=%.0fx%.0f", dockLayout.body.width, dockLayout.body.height)
     }
 
@@ -254,6 +256,8 @@ final class NativeSession: NSObject {
     static let coverFade: TimeInterval = 0.15
     /// Closing has to wait for the cover before the window can leave, so it's quicker.
     static let closingFade: TimeInterval = 0.08
+    /// The window simply stays in view until its picture is there, so this is how much later the closing may start.
+    static let pictureLimit: TimeInterval = 0.12
 
     private func setCover(_ processID: pid_t?, radius: CGFloat = DockGeometry.defaultCornerRadius) {
         guard let workspace = host.workspace else { return }
@@ -317,48 +321,79 @@ final class NativeSession: NSObject {
         let preferences = host.preferences
         let closeStarted = CACurrentMediaTime()
         let closingGeneration = host.generation
-        let fade = wasDocked && !hidden && !OverlayMotion.reduced ? Self.closingFade : 0
+        let fades = wasDocked && !hidden && !OverlayMotion.reduced
+        let scale = panel.backingScaleFactor
+        let stillClosed: @MainActor () -> Bool = { [weak self] in self?.host.generation == closingGeneration }
+        /// Whether the app from before may take the keyboard back: only while the person is still in the docked app or here.
+        func mayReturnFocus(_ source: pid_t?) -> Bool {
+            let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            return dropyActive || front == source || front == getpid()
+        }
+        var broughtBack = false
         if hidden { host.morphClosed(panel, backdrop: backdrop, content: content, sharp: true, keepsHole: true) }
-        _ = dock.finishSession(session, coverFade: fade, putsBack: putsBack, keepsOnStage: { identity in
+        _ = dock.finishSession(session, putsBack: putsBack, keepsOnStage: { identity in
             let value = preferences.value
             guard value.interaction == .fullApp, value.keepsPinnedAppReady else { return false }
             return value.favoriteApps.contains { $0.id == identity.bundleIdentifier }
-        }, willRestore: { docked in
-            guard let workspace, !hidden else { return }
-            workspace.previewShell.layer?.cornerRadius = docked.cornerRadius
+        }, willRestore: { [weak self] docked in
+            guard let self, let workspace, !hidden else { return }
             let shown = workspace.coversWindow
-            // Plain black, like the outline it goes away with: an icon popping up for a moment looked like a glitch.
-            if !shown { workspace.cover.show(processID: nil) }
+            var image: CGImage?
+            if !shown, fades, self.host.allowsPicture {
+                image = await self.picture.take(docked.identity.windowID, size: docked.frame.size, scale: scale, limit: Self.pictureLimit)
+            }
+            self.picture.forget()
+            NSLog("notch apps: timing: cover=%@ after %.1fms", image == nil ? "black" : "picture", (CACurrentMediaTime() - closeStarted) * 1000)
+            workspace.previewShell.layer?.cornerRadius = docked.cornerRadius
+            // Without a picture plain black, like the outline it goes away with: an icon popping up looked like a glitch.
+            if let image { workspace.cover.show(picture: image) } else if !shown { workspace.cover.show(processID: nil) }
             workspace.coversWindow = true
             workspace.layoutSubtreeIfNeeded()
-            guard !shown, fade > 0 else { return }
-            // On the layer itself: a view shown a moment ago doesn't fade through its animator, it just appears.
-            let appear = CABasicAnimation(keyPath: "opacity")
-            appear.fromValue = 0
-            appear.toValue = 1
-            appear.duration = fade
-            appear.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            workspace.previewShell.layer?.add(appear, forKey: "cover")
+            if !shown, fades, image == nil {
+                // On the layer itself: a view shown a moment ago doesn't fade through its animator, it just appears.
+                let appear = CABasicAnimation(keyPath: "opacity")
+                appear.fromValue = 0
+                appear.toValue = 1
+                appear.duration = Self.closingFade
+                appear.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                workspace.previewShell.layer?.add(appear, forKey: "cover")
+            }
+            CATransaction.flush()
+            // The window leaves while the last of the black fades in; a picture only has to be on screen.
+            if !shown, fades { try? await Task.sleep(for: .seconds(image == nil ? Self.closingFade * 0.75 : 0.01)) }
+            // The app from before comes forward first, under the cover. Otherwise the window shows up at its own place in
+            // front of that app and drops behind it a moment later.
+            guard returnsFocus, stillClosed(), let previous, !previous.isTerminated,
+                  previous.processIdentifier != docked.identity.processID, mayReturnFocus(docked.identity.processID) else { return }
+            broughtBack = true
+            Task { await WindowDock.bringForward(previous.processIdentifier, while: stillClosed) }
+            // A window that goes back to another desktop can't show up here.
+            if !self.dock.goesToAnotherDesktop { await WindowDock.waitUntilInFront(previous.processIdentifier, of: docked.identity.windowID) }
+        }, didLeave: { [weak self] in
+            guard let self, !hidden else { return }
+            if putsBack { NSLog("notch apps: timing: folds after %.1fms", (CACurrentMediaTime() - closeStarted) * 1000) }
+            backdrop?.hole = nil
+            self.host.morphClosed(panel, backdrop: backdrop, content: content, sharp: true, keepsHole: false)
+            // On its way before anything else keeps the main thread busy.
+            CATransaction.flush()
         }, didRestore: { [weak self] source, stages in
             guard let self else { return }
             if putsBack {
                 NSLog("notch apps: timing: closed home=%.1fms staged=%@ hidden=%@", (CACurrentMediaTime() - closeStarted) * 1000,
                       stages ? "yes" : "no", hidden ? "yes" : "no")
             }
-            if !hidden {
-                backdrop?.hole = nil
-                self.host.morphClosed(panel, backdrop: backdrop, content: content, sharp: true, keepsHole: false)
-            }
             // A reopened overlay owns focus now, even if its source is the same app.
-            guard self.host.generation == closingGeneration else { return }
+            guard !broughtBack, self.host.generation == closingGeneration else { return }
             let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
-            guard returnsFocus || (stages && front == source) else { return }
-            guard dropyActive || front == source || front == getpid() else { return }
+            guard returnsFocus || (stages && front == source), mayReturnFocus(source) else { return }
+            var next: pid_t?
             if let previous, !previous.isTerminated, previous.processIdentifier != source {
-                WindowDock.activateApplication(previous.processIdentifier)
-            } else if stages, let finder = NSRunningApplication.runningApplications(
-                withBundleIdentifier: "com.apple.finder").first {
-                WindowDock.activateApplication(finder.processIdentifier)
+                next = previous.processIdentifier
+            } else if stages {
+                next = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.processIdentifier
+            }
+            if let next {
+                Task { await WindowDock.bringForward(next, while: stillClosed) }
             }
         })
         return true

@@ -1252,6 +1252,10 @@ final class OverlayController: NSObject, NSMenuDelegate, NSTextFieldDelegate, Ov
         }
     }
 
+    var allowsPicture: Bool {
+        CGPreflightScreenCaptureAccess() && !preferences.value.protectsVideo && videoActivity?.recentPlayer() == nil
+    }
+
     func offerStageAnyway(for identity: WindowIdentity, applicationName: String) -> Bool {
         guard stage != nil, !Spaces.displaysShareSpaces, !preferences.value.protectsVideo, !captureAllowed,
               let player = videoActivity?.recentPlayer() else { return false }

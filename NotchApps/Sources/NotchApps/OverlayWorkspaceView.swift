@@ -240,9 +240,10 @@ final class PickerSearchSurface: NSView {
 }
 
 /// What stands in for a docked window while it moves in or out: the app's icon on the
-/// overlay's dark. Dropy takes no picture of the window, because any screen capture,
-/// even of one window, tells every app on the Mac that the screen is being recorded,
-/// and some video players stop playing when they hear it.
+/// overlay's dark, or on the way out a picture of the window. Any screen capture, even of
+/// one window, tells every app on the Mac that the screen is being recorded, and some video
+/// players stop playing when they hear it. So there's no picture while a video plays
+/// (`allowsPicture`), and plain black takes its place.
 @MainActor
 final class WindowCover: NSView {
     private let icon = NSImageView()
@@ -256,8 +257,16 @@ final class WindowCover: NSView {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    /// Shows a picture of the window itself, so nothing changes when it covers the real one.
+    func show(picture: CGImage) {
+        icon.image = nil
+        layer?.contentsGravity = .resize
+        layer?.contents = picture
+    }
+
     /// Shows the icon of the app with `processID`, or no icon.
     func show(processID: pid_t?) {
+        layer?.contents = nil
         icon.image = processID.flatMap { NSRunningApplication(processIdentifier: $0)?.icon }
     }
 

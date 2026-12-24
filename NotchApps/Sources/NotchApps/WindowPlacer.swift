@@ -274,7 +274,7 @@ enum WindowPlacer {
     }
 
     /// Window-server view of the window: its bounds and whether it is on screen.
-    static func windowServerInfo(_ windowID: UInt32) -> (bounds: CGRect, onScreen: Bool)? {
+    nonisolated static func windowServerInfo(_ windowID: UInt32) -> (bounds: CGRect, onScreen: Bool)? {
         guard let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], windowID)
                           as? [[String: Any]])?.first,
               let dictionary = info[kCGWindowBounds as String] as? NSDictionary,

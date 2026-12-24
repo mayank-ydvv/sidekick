@@ -12,13 +12,13 @@ final class AppsProbeFilm: NSObject, SCStreamOutput, @unchecked Sendable {
     private let context = CIContext()
 
     /// `area` is in points from the screen's top left corner.
-    func start(area: CGRect) async throws {
+    func start(area: CGRect, shrink: CGFloat = 2) async throws {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first(where: { !HiddenScreens.contains($0.displayID) }) else { return }
         let c = SCStreamConfiguration()
         c.sourceRect = area
-        c.width = Int(area.width / 2)
-        c.height = Int(area.height / 2)
+        c.width = Int(area.width / shrink)
+        c.height = Int(area.height / shrink)
         c.minimumFrameInterval = CMTime(value: 1, timescale: 120)
         c.showsCursor = false
         c.queueDepth = 8

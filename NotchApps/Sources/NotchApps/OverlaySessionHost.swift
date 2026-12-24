@@ -46,6 +46,8 @@ protocol OverlaySessionHost: AnyObject {
     /// For a window on another desktop: when the Stage was kept away only because a
     /// video played lately, says so with Bring It Anyway and returns true.
     func offerStageAnyway(for identity: WindowIdentity, applicationName: String) -> Bool
+    /// Whether a picture of the window may be taken now (not while protected video plays, which it would interrupt).
+    var allowsPicture: Bool { get }
     /// A restored or failed source must not keep the keyboard on the hidden Stage.
     func relinquishSourceFocus(processID: pid_t)
     func close(returnsFocus: Bool, putsBack: Bool, hidden: Bool)

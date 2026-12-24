@@ -111,7 +111,9 @@ enum AppsProbe {
         meter.stop()
     }
 
-    /// Films three ways to close: another app's big window comes forward, a small one does, and the shortcut.
+    /// Films the ways to close: another app's big window comes forward, a small one does, the shortcut, the shortcut with
+    /// only the list open, with a window from another desktop, and with an app that answers slowly. The list is filmed too
+    /// small to read: it has the titles of real windows.
     private static func away(_ env: AppEnvironment, _ app: NSRunningApplication, _ home: CGRect, _ id: String, _ say: (String) -> Void) async {
         func tell(_ to: String, _ s: String) { DistributedNotificationCenter.default().postNotificationName(.init(to), object: s, userInfo: nil, deliverImmediately: true) }
         guard let folder = LaunchFlags.string("appsProbeFilm"),
@@ -120,25 +122,39 @@ enum AppsProbe {
         o.otherDesktops = false
         env.apps.probe(options: o.options)
         await sleep(1)
-        for way in ["big", "small", "shortcut"] {
+        for way in ["big", "small", "shortcut", "shortcut 2", "shortcut 3", "slow", "list", "desktop"] {
+            // The big one is the app you come from, so the window has to go home behind it.
             tell("com.example.fulltest", way == "small" ? "small" : "big")
+            if way == "desktop" {
+                o.otherDesktops = true
+                env.apps.probe(options: o.options)
+                tell(id, "desktop other")
+                await sleep(1)
+            }
+            if way == "slow" { tell(id, "slow") }
             await sleep(0.4)
-            env.apps.openForProbe(id)
+            let open = way == "list" ? "selecting" : "docked"
+            if way == "list" { env.apps.toggle() } else { env.apps.openForProbe(id) }
             let asked = Date()
-            while Date().timeIntervalSince(asked) < 8, env.apps.stateForProbe?.state != "docked" { await sleep(0.02) }
-            guard env.apps.stateForProbe?.state == "docked", let panel = env.apps.stateForProbe?.panel else { say("\(way): never opened"); continue }
+            while Date().timeIntervalSince(asked) < 8, env.apps.stateForProbe?.state != open { await sleep(0.02) }
+            guard env.apps.stateForProbe?.state == open, let panel = env.apps.stateForProbe?.panel else { say("\(way): never opened"); continue }
             await sleep(1)
             let film = AppsProbeFilm()
-            do { try await film.start(area: CGRect(x: panel.minX, y: 0, width: panel.width, height: panel.height + 20)) } catch { say("can't film: \(error)"); return }
+            do { try await film.start(area: CGRect(x: panel.minX, y: 0, width: panel.width, height: panel.height + 20), shrink: way == "list" ? 6 : 2) } catch { say("can't film: \(error)"); return }
             await sleep(0.5)
             let t = CACurrentMediaTime()
-            if way == "shortcut" { env.apps.close() } else {
+            if way != "big", way != "small" { env.apps.toggle() } else {
                 AXUIElementSetAttributeValue(AXUIElementCreateApplication(other.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
             }
             while CACurrentMediaTime() - t < 1, env.apps.stateForProbe?.state != "closed" { await sleep(0.001) }
             let noticed = Int((CACurrentMediaTime() - t) * 1000)
             await sleep(1)
+            if way == "desktop" {
+                env.apps.putWindowsBack()
+                await sleep(0.5)
+            }
             let n = await film.save(since: t, to: URL(fileURLWithPath: folder).appendingPathComponent(way))
+            if way == "slow" { tell(id, "quick") }
             say("\(way): noticed after \(noticed) ms, \(n) pictures, back \(frame(app) == home), waiting \(env.apps.windowsWaiting)")
         }
     }
@@ -207,6 +223,25 @@ enum AppsProbe {
             await sleep(1.2)
             say("\(name): back \(frame(app) == home), waiting \(env.apps.windowsWaiting)")
         }
+        // Put back and straight on to the list: the list keeps the keyboard, and the window still goes home.
+        env.apps.openForProbe(id)
+        _ = await state(["docked"], 8)
+        for pause in [0.05, 0.12, 0.25] {
+            await sleep(0.8)
+            press(on.chord)
+            await sleep(pause)
+            press(on.chord)
+            let list = await state(["selecting"], 4)
+            await sleep(1)
+            say("list \(Int(pause * 1000)) ms after putting back: \(list), keyboard here \(NSApp.keyWindow != nil && NSApp.isActive), back \(frame(app) == home), waiting \(env.apps.windowsWaiting)")
+            press(on.chord)
+            _ = await state(["closed"], 4)
+            await sleep(0.8)
+            env.apps.openForProbe(id)
+            _ = await state(["docked"], 8)
+        }
+        env.apps.close()
+        await sleep(1)
         env.settings.data.apps = mine
         env.applyHotkeys()
         await sleep(0.5)
