@@ -1,4 +1,5 @@
 import AppKit
+import NotchApps
 import SwiftUI
 
 /// `Sidekick -snapshotUI <folder>`: saves a PNG of every main screen (notch hub tabs, chat, settings panes, setup)
@@ -29,6 +30,17 @@ enum UISnapshot {
                 w.orderFrontRegardless()
                 await settle(6)  // the preview ends open after about 4.5 s
                 save(w.contentView, name, dir)
+                w.orderOut(nil)
+            }
+            for (rows, message) in [(3, "favorites first, then recently used."), (8, "favorites first, then recently used."), (1, "Music has no open window. choose another one."),
+                                    (0, "no open windows. open an app first.")] {
+                let list = NotchApps.listForSnapshot(rows: rows, message: message)
+                let w = NSWindow(contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: list.frame.size), styleMask: [.borderless], backing: .buffered, defer: false)
+                w.appearance = NSAppearance(named: .darkAqua)
+                w.contentView = list
+                w.orderFrontRegardless()
+                await settle(0.4)
+                save(list, "list-\(rows)", dir)
                 w.orderOut(nil)
             }
             env.settings.data.apps = mine

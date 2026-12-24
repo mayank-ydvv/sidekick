@@ -112,7 +112,7 @@ public final class NotchApps {
     }
 
     /// Forgets which windows were opened before ("delete all data").
-    public static func forgetHistory() { [PreferenceStore.key, WindowSizes.key].forEach(UserDefaults.standard.removeObject) }
+    public static func forgetHistory() { [PreferenceStore.key, WindowSizes.key].forEach(Storage.defaults.removeObject) }
 
     /// Puts back what an earlier run left behind, then keeps watching for it to become possible.
     public func start() {
@@ -248,6 +248,11 @@ public final class NotchApps {
     }
 
     // MARK: For probes
+
+    /// The list of windows with made-up ones, to look at without opening it.
+    public static func listForSnapshot(rows: Int, message: String = "favorites first, then recently used.") -> NSView {
+        OverlayWorkspaceView.sample(rows: rows, message: message)
+    }
 
     /// The overlay's state by name, and the window it holds.
     public var hiddenScreenForProbe: (ready: Bool, occupied: Bool) { (stage?.isReady ?? false, stage?.isOccupied ?? false) }

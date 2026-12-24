@@ -18,7 +18,9 @@ final class OverlayWorkspaceView: NSView {
         pin.toolTip = isPinned ? "unpin · use the app again" : "pin · keep a view-only picture of it on every desktop"
         pin.setAccessibilityLabel(label)
     }
-    let search = NSSearchField()
+    /// A plain field with its own icon: the system's search field draws its icon over the text when it has no border.
+    let search = NSTextField()
+    private let searchIcon = NSImageView()
     let searchSurface = PickerSearchSurface()
     var searchShowsFocus = false { didSet { updateSearchFocus() } }
     private func updateSearchFocus() {
@@ -26,10 +28,9 @@ final class OverlayWorkspaceView: NSView {
     }
     let pickerCount = NSTextField(labelWithString: "")
     let pickerSection = NSTextField(labelWithString: "open windows")
-    private let pickerDivider = NSView()
     private let footerDivider = NSView()
     let scroll = NSScrollView()
-    let windowList = NSStackView()
+    let windowList = TopDownStack()
     let previewShell = NSView()
     let status = NSTextField(wrappingLabelWithString: "finding open windows…")
     let pickerHeading = NSTextField(labelWithString: "open in the notch")
@@ -73,7 +74,14 @@ final class OverlayWorkspaceView: NSView {
         searchSurface.layer?.cornerRadius = 10
         searchSurface.layer?.borderWidth = 1
         updateSearchFocus()
-        search.sendsSearchStringImmediately = true
+        search.usesSingleLineMode = true
+        search.cell?.isScrollable = true
+        search.textColor = NSColor(white: 0.95, alpha: 1)
+        searchIcon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)
+        searchIcon.symbolConfiguration = .init(pointSize: 13, weight: .medium)
+        searchIcon.contentTintColor = NSColor(white: 0.55, alpha: 1)
+        searchIcon.setAccessibilityElement(false)
+        searchSurface.addSubview(searchIcon)
         search.setAccessibilityLabel("search apps and windows")
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
@@ -98,10 +106,8 @@ final class OverlayWorkspaceView: NSView {
         pickerCount.alignment = .right
         pickerSection.font = .systemFont(ofSize: 9, weight: .semibold)
         pickerSection.textColor = NSColor(white: 0.46, alpha: 1)
-        for divider in [pickerDivider, footerDivider] {
-            divider.wantsLayer = true
-            divider.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.075).cgColor
-        }
+        footerDivider.wantsLayer = true
+        footerDivider.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.075).cgColor
         pickerHeading.textColor = NSColor(white: 0.95, alpha: 1)
         pickerHint.font = .systemFont(ofSize: 10)
         pickerHint.textColor = NSColor(white: 0.48, alpha: 1)
@@ -117,7 +123,7 @@ final class OverlayWorkspaceView: NSView {
         elsewhere.isHidden = true
         elsewhere.bezelStyle = .rounded
         previewShell.addSubview(cover)
-        for view in [apps, expand, pin, searchSurface, search, scroll, previewShell, status, pickerHeading, pickerCount, pickerSection, pickerDivider, footerDivider, pickerHint, emptyIcon, interaction, privacy, elsewhere] { addSubview(view) }
+        for view in [apps, expand, pin, searchSurface, search, scroll, previewShell, status, pickerHeading, pickerCount, pickerSection, footerDivider, pickerHint, emptyIcon, interaction, privacy, elsewhere] { addSubview(view) }
     }
     /// Layout must settle before scrolling after a catalog rebuild or search.
     func revealSelectedWindow() {
@@ -142,20 +148,29 @@ final class OverlayWorkspaceView: NSView {
         previewShell.isHidden = docked ? !coversWindow : !showsPreview
         cover.isHidden = !docked
         let choosing = !showsPreview && !docked
-        pickerHeading.frame = CGRect(x: 20, y: bounds.height - 72, width: max(1, bounds.width - 130), height: 26)
-        pickerCount.frame = CGRect(x: bounds.width - 108, y: bounds.height - 65, width: 88, height: 16)
-        pickerSection.frame = CGRect(x: 22, y: bounds.height - 153, width: max(1, bounds.width - 44), height: 12)
-        pickerDivider.frame = CGRect(x: 20, y: bounds.height - 132, width: max(1, bounds.width - 40), height: 1)
-        footerDivider.frame = CGRect(x: 20, y: 76, width: max(1, bounds.width - 40), height: 1)
-        for view in [pickerHeading, pickerCount, pickerSection, pickerDivider, footerDivider] { view.isHidden = !choosing }
-        pickerHint.frame = CGRect(x: 22, y: 16, width: max(1, bounds.width - 44), height: 16)
+        // Everything starts and ends on the same two lines. A label draws its text 2 points in, so it starts earlier.
+        let margin = WindowPickerLayout.margin, inner = max(1, bounds.width - 2 * margin)
+        let labelX = margin - 2, labelWidth = inner + 4
+        pickerHeading.frame = CGRect(x: labelX, y: bounds.height - 72, width: max(1, labelWidth - 90), height: 26)
+        pickerCount.frame = CGRect(x: labelX + labelWidth - 90, y: bounds.height - 67, width: 90, height: 16)
+        pickerSection.frame = CGRect(x: labelX, y: bounds.height - 148, width: labelWidth, height: 14)
+        footerDivider.frame = CGRect(x: margin, y: 74, width: inner, height: 1)
+        // Only for an app that is open: here the list itself does the same.
+        apps.isHidden = choosing
+        pin.isHidden = choosing
+        for view in [pickerHeading, pickerCount, pickerSection, footerDivider] { view.isHidden = !choosing }
+        pickerHint.frame = CGRect(x: labelX, y: 16, width: labelWidth, height: 16)
         pickerHint.isHidden = !choosing || !privacy.isHidden
-        searchSurface.frame = CGRect(x: 20, y: bounds.height - 120, width: max(1, bounds.width - 40), height: 36)
+        searchSurface.frame = CGRect(x: margin, y: bounds.height - 120, width: inner, height: 36)
+        searchIcon.frame = CGRect(x: 11, y: 9, width: 18, height: 18)
         // A native-height field keeps placeholder, caret and selection aligned.
-        search.frame = searchSurface.frame.insetBy(dx: 6, dy: 7)
+        let line = ceil(search.intrinsicContentSize.height)
+        search.frame = CGRect(x: searchSurface.frame.minX + 34, y: searchSurface.frame.minY + ((36 - line) / 2).rounded(),
+                              width: max(1, inner - 46), height: line)
         searchSurface.isHidden = !choosing
         search.isHidden = !choosing
-        scroll.frame = CGRect(x: 16, y: 82, width: max(1, bounds.width - 32), height: max(1, bounds.height - 246))
+        scroll.frame = CGRect(x: margin, y: WindowPickerLayout.bottom, width: inner,
+                              height: max(1, bounds.height - WindowPickerLayout.top - WindowPickerLayout.bottom))
         scroll.isHidden = !choosing
         interaction.frame = CGRect(x: 12, y: previewRect.minY + 8,
                                    width: max(1, bounds.width - 24), height: 36)
@@ -168,23 +183,55 @@ final class OverlayWorkspaceView: NSView {
         if emptyPicker {
             status.frame = CGRect(x: 32, y: scroll.frame.midY - 48, width: max(1, bounds.width - 64), height: 48)
         } else if choosing {
-            status.frame = CGRect(x: 22, y: 39, width: max(1, bounds.width - 44), height: 28)
+            status.frame = CGRect(x: labelX, y: 38, width: labelWidth, height: 28)
         } else {
             status.frame = CGRect(x: 20, y: previewRect.midY - 26, width: max(1, bounds.width - 40), height: 52)
         }
         privacy.frame = CGRect(x: 20, y: 10, width: 180, height: 28)
         let rowWidth = max(1, scroll.contentSize.width)
         for row in windowList.arrangedSubviews { row.frame.size.width = rowWidth }
-        let count = windowList.arrangedSubviews.count
-        windowList.frame.size = CGSize(width: rowWidth, height: max(1,
-            CGFloat(count) * WindowPickerLayout.rowHeight + CGFloat(max(0, count - 1)) * WindowPickerLayout.rowSpacing))
+        windowList.frame.size = CGSize(width: rowWidth, height: max(1, WindowPickerLayout.rowsHeight(windowList.arrangedSubviews.count)))
     }
+
+    func add(_ row: WindowChoiceButton) {
+        row.frame = CGRect(x: 0, y: 0, width: max(1, bounds.width - 2 * WindowPickerLayout.margin), height: WindowPickerLayout.rowHeight)
+        windowList.addArrangedSubview(row)
+        row.widthAnchor.constraint(equalTo: windowList.widthAnchor).isActive = true
+        row.heightAnchor.constraint(equalToConstant: WindowPickerLayout.rowHeight).isActive = true
+    }
+
+    /// The list with made-up windows, for the picture check.
+    static func sample(rows: Int, message: String) -> NSView {
+        let size = WindowPickerLayout.size(rows: rows, available: CGSize(width: 1470, height: 900))
+        let view = OverlayWorkspaceView(frame: CGRect(origin: .zero, size: size))
+        let names = [("Notes", "Shopping list"), ("Safari", "Example Domain"), ("Music", "Music"), ("Calendar", "December"),
+                     ("Mail", "Inbox"), ("Maps", "A window with a very long title that can't possibly fit on one line of this list"),
+                     ("Preview", ""), ("Reminders", "Today")]
+        let ids = ["Notes", "Safari", "Music", "iCal", "mail", "Maps", "Preview", "reminders"]
+        for i in 0..<min(rows, names.count) {
+            let row = WindowChoiceButton(title: "", target: nil, action: nil)
+            row.configure(appName: names[i].0, windowTitle: names[i].1,
+                          icon: NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple." + ids[i]).map { NSWorkspace.shared.icon(forFile: $0.path) })
+            row.keyboardSelected = i == 0
+            view.add(row)
+        }
+        view.pickerCount.stringValue = "\(rows) window\(rows == 1 ? "" : "s")"
+        view.status.stringValue = message
+        view.layer?.backgroundColor = NSColor.black.cgColor
+        view.needsLayout = true
+        return view
+    }
+}
+
+/// Fills from the top: AppKit puts a list shorter than its scroll view at the bottom otherwise.
+final class TopDownStack: NSStackView {
+    override var isFlipped: Bool { true }
 }
 
 /// Padding around the native search field remains part of its click target.
 @MainActor
 final class PickerSearchSurface: NSView {
-    weak var searchField: NSSearchField?
+    weak var searchField: NSTextField?
     override func mouseDown(with event: NSEvent) {
         guard let searchField else { return }
         window?.makeFirstResponder(searchField)

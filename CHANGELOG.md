@@ -568,3 +568,4 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 - Setup and the README say more exactly when Sidekick looks at your screen.
 - Setup no longer says input monitoring is needed for teaching: you can skip it.
 - Apps in the notch: opening an app right after switching "other desktops" on or off no longer closes it again.
+- Apps in the notch: the list of windows is tidy again. The search icon no longer covers the text, the list starts at the top, and the panel is only as tall as it needs to be.

@@ -7,7 +7,7 @@ import ScreenCaptureKit
 /// preview (`PreviewSession`) or the docked real window (`NativeSession`), as
 /// `SessionModePolicy` decides.
 @MainActor
-final class OverlayController: NSObject, NSMenuDelegate, NSSearchFieldDelegate, OverlaySessionHost {
+final class OverlayController: NSObject, NSMenuDelegate, NSTextFieldDelegate, OverlaySessionHost {
     let preferences: PreferenceStore
     private let stage: Stage?
     private var preview: PreviewSession!
@@ -535,8 +535,11 @@ final class OverlayController: NSObject, NSMenuDelegate, NSSearchFieldDelegate, 
     }
 
     /// The chooser keeps its own reading width instead of inheriting a large app preset.
+    private static var usualRows = 4
+
+    /// The list's size. It opens as tall as it was last time, because the windows are only known a moment later.
     private func pickerBody(on screen: NSScreen) -> CGRect {
-        placedBody(size: WindowPickerLayout.size(available: room(on: screen).size), on: screen)
+        placedBody(size: WindowPickerLayout.size(rows: available.isEmpty ? Self.usualRows : available.count, available: room(on: screen).size), on: screen)
     }
 
     /// The screen's visible frame as this opening will have it: without a Dock it hides.
@@ -693,6 +696,7 @@ final class OverlayController: NSObject, NSMenuDelegate, NSSearchFieldDelegate, 
                 let windows = try await WindowCatalog.availableWindows()
                 guard request == generation, catalogRequest == catalog, state != .closed else { return }
                 available = windows
+                Self.usualRows = windows.count
                 rebuildWindowList()
                 if awaitingAutoSelection {
                     awaitingAutoSelection = false
@@ -725,6 +729,7 @@ final class OverlayController: NSObject, NSMenuDelegate, NSSearchFieldDelegate, 
                 } else if shouldAutoSelect, let bundleID = preferredBundleID {
                     selectRememberedWindow(for: bundleID)
                 }
+                if state == .selecting, !hasSelection { resetToPickerLayout() }
                 if shouldAutoSelect { startDebugAlternationIfRequested() }
             } catch {
                 guard request == generation, catalogRequest == catalog, state != .closed, !hasSelection || awaitingAutoSelection else { return }
@@ -760,17 +765,21 @@ final class OverlayController: NSObject, NSMenuDelegate, NSSearchFieldDelegate, 
             selectWindow(at: index)
         } else {
             resetToPickerLayout()
-            status?.stringValue = choice == .noWindows ? "this app has no window to show. choose another one."
+            status?.stringValue = choice == .noWindows ? "\(Self.appName(bundleID) ?? "the last app") has no open window. choose another one."
                 : "choose which of its windows to open."
             panel?.makeFirstResponder(workspace?.search)
         }
     }
 
+    private static func appName(_ bundleID: String) -> String? {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map { FileManager.default.displayName(atPath: $0.path) }
+            .map { $0.hasSuffix(".app") ? String($0.dropLast(4)) : $0 }
+    }
+
     private func showPinnedApp(_ bundleID: String, request: UUID) {
         let catalog = catalogRequest
         let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
-        let name = url.map { FileManager.default.displayName(atPath: $0.path) }
-            .map { $0.hasSuffix(".app") ? String($0.dropLast(4)) : $0 } ?? bundleID
+        let name = Self.appName(bundleID) ?? bundleID
         Task {
             var asked = false
             let started = Date()
@@ -1035,15 +1044,15 @@ final class OverlayController: NSObject, NSMenuDelegate, NSSearchFieldDelegate, 
     }
 
     func controlTextDidBeginEditing(_ notification: Notification) {
-        if notification.object as? NSSearchField === workspace?.search { workspace?.searchShowsFocus = true }
+        if notification.object as? NSTextField === workspace?.search { workspace?.searchShowsFocus = true }
     }
 
     func controlTextDidEndEditing(_ notification: Notification) {
-        if notification.object as? NSSearchField === workspace?.search { workspace?.searchShowsFocus = false }
+        if notification.object as? NSTextField === workspace?.search { workspace?.searchShowsFocus = false }
     }
 
     func controlTextDidChange(_ notification: Notification) {
-        guard notification.object as? NSSearchField === workspace?.search else { return }
+        guard notification.object as? NSTextField === workspace?.search else { return }
         pickerQuery = workspace?.search.stringValue ?? ""
         highlightedIdentity = nil
         rebuildWindowList()
@@ -1088,15 +1097,12 @@ final class OverlayController: NSObject, NSMenuDelegate, NSSearchFieldDelegate, 
         menu.addItem(.separator())
         for window in rows ? visibleWindows : [] {
             let button = WindowChoiceButton(title: window.displayName, target: self, action: #selector(windowClicked))
-            button.frame = CGRect(x: 0, y: 0, width: max(1, workspace.bounds.width - 32), height: WindowPickerLayout.rowHeight)
             button.identity = window.identity
             button.configure(appName: window.applicationName, windowTitle: window.window.title ?? "",
                              icon: NSRunningApplication(processIdentifier: window.processID)?.icon)
             button.alignment = .left
             button.lineBreakMode = .byTruncatingTail
-            list.addArrangedSubview(button)
-            button.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true
-            button.heightAnchor.constraint(equalToConstant: WindowPickerLayout.rowHeight).isActive = true
+            workspace.add(button)
         }
         for window in available {
             let item = NSMenuItem(title: window.displayName, action: #selector(menuWindowClicked), keyEquivalent: "")
