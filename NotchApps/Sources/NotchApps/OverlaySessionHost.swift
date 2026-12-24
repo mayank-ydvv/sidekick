@@ -37,7 +37,7 @@ protocol OverlaySessionHost: AnyObject {
     func layoutSelectedWindow()
     /// Moves the overlay's body (screen coordinates) with the window area inside it.
     func applyLayout(body: CGRect, preview: CGRect, animated: Bool)
-    func morphClosed(_ panel: OverlayPanel, backdrop: MorphBackdropView?, content: NSView?, sharp: Bool)
+    func morphClosed(_ panel: OverlayPanel, backdrop: MorphBackdropView?, content: NSView?, sharp: Bool, keepsHole: Bool)
     func removeSessionWatchers()
     func reloadListKeepingState()
     func showNote(_ message: String)
@@ -48,5 +48,6 @@ protocol OverlaySessionHost: AnyObject {
     func offerStageAnyway(for identity: WindowIdentity, applicationName: String) -> Bool
     /// A restored or failed source must not keep the keyboard on the hidden Stage.
     func relinquishSourceFocus(processID: pid_t)
+    func close(returnsFocus: Bool, putsBack: Bool, hidden: Bool)
     func close(returnsFocus: Bool, putsBack: Bool)
 }

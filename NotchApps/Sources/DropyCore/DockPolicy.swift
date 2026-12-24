@@ -71,6 +71,12 @@ public enum DockPolicy {
         processID != sourceProcessID && processID != ownProcessID && !isSystemHelper(bundleIdentifier)
     }
 
+    /// Whether a window in front hides the docked one completely. `inFront` are the frames of the ordinary windows
+    /// above it. Then nobody sees it leave, and what shows through the overlay is already what will be there after.
+    public static func isHidden(_ docked: CGRect, inFront: [CGRect]) -> Bool {
+        inFront.contains { $0.insetBy(dx: -tolerance, dy: -tolerance).contains(docked) }
+    }
+
     // MARK: Changes the person makes
 
     public enum WindowChange: Equatable, Sendable {

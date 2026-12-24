@@ -337,7 +337,9 @@ final class WindowDock {
             var stages = false
             if putsBack {
                 if let latest = current { willRestore(latest) }
-                if coverFade > 0 { try? await Task.sleep(for: .seconds(coverFade)) }
+                // The window leaves while the last of the cover fades in, so nothing stands still in between.
+                let covered = CACurrentMediaTime() + coverFade
+                if coverFade > 0 { try? await Task.sleep(for: .seconds(coverFade * 0.6)) }
                 // Pinning may change while the cover fades in.
                 stages = stage?.isReady == true && keepsOnStage(docked.identity)
                 if stages {
@@ -346,6 +348,8 @@ final class WindowDock {
                 } else {
                     await sendHomeNow()
                 }
+                let left = covered - CACurrentMediaTime()
+                if left > 0 { try? await Task.sleep(for: .seconds(left)) }
             }
             didRestore(docked.identity.processID, stages && current?.isStaged == true)
         }

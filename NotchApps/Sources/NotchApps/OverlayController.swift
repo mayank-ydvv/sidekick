@@ -455,7 +455,10 @@ final class OverlayController: NSObject, NSMenuDelegate, NSTextFieldDelegate, Ov
     /// `putsBack` is false because they already took it, hid it or closed it. Focus
     /// goes back to the previous app only while the person is still in the docked app
     /// or in Dropy.
-    func close(returnsFocus: Bool = true, putsBack: Bool = true) {
+    ///
+    /// `hidden`: the window clicked instead already covers the docked one, so the outline goes right away and
+    /// around it, instead of covering up what the person just clicked.
+    func close(returnsFocus: Bool = true, putsBack: Bool = true, hidden: Bool) {
         guard state != .closed else { return }
         missionControl.stop()
         let wasDocked = state == .docked
@@ -496,13 +499,15 @@ final class OverlayController: NSObject, NSMenuDelegate, NSTextFieldDelegate, Ov
         guard let closingPanel else { return }
         if wasDocking, native.close(panel: closingPanel, backdrop: closingBackdrop, content: closingContent,
                                     workspace: closingWorkspace, wasDocked: wasDocked, putsBack: putsBack,
-                                    returnsFocus: returnsFocus, previous: previous) {
+                                    returnsFocus: returnsFocus, previous: previous, hidden: hidden && wasDocked) {
             return
         }
         morphClosed(closingPanel, backdrop: closingBackdrop, content: closingContent)
         // Hand focus back to the app that was in front before the overlay opened.
         if NSApplication.shared.isActive, let previous, !previous.isTerminated { previous.activate() }
     }
+
+    func close(returnsFocus: Bool = true, putsBack: Bool = true) { close(returnsFocus: returnsFocus, putsBack: putsBack, hidden: false) }
 
     /// Puts a docked window back where the person had it, for quitting.
     func shutdown() {
@@ -587,7 +592,8 @@ final class OverlayController: NSObject, NSMenuDelegate, NSTextFieldDelegate, Ov
     /// then width) and melts it in over the last frames. The panel
     /// stops taking clicks at once and leaves the screen when the outline settles.
     /// A new opening during this builds its own panel.
-    func morphClosed(_ panel: OverlayPanel, backdrop: MorphBackdropView?, content: NSView?, sharp: Bool = false) {
+    func morphClosed(_ panel: OverlayPanel, backdrop: MorphBackdropView?, content: NSView?, sharp: Bool = false,
+                     keepsHole: Bool = false) {
         panel.ignoresMouseEvents = true
         guard let backdrop, let content, !OverlayMotion.reduced else {
             NSAnimationContext.runAnimationGroup { $0.duration = 0.15
@@ -603,7 +609,7 @@ final class OverlayController: NSObject, NSMenuDelegate, NSTextFieldDelegate, Ov
         // Start from where the outline is on screen, even mid-opening or mid-resize.
         let duration = backdrop.morph(from: backdrop.visibleShape ?? .open(body: content.frame, at: position),
                                       to: closedShape(in: canvas, body: content.frame),
-                                      motion: OverlayMotion.morph.close, clipping: content)
+                                      motion: OverlayMotion.morph.close, clipping: content, keepsHole: keepsHole)
         // The last stretch fades, so the outline melts into the notch; without a notch
         // there is nothing to merge with, so it fades throughout.
         let fadeStart = notchSize == nil ? 0 : duration * 0.55

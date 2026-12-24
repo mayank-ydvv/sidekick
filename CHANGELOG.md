@@ -569,3 +569,4 @@ Found by running every feature against the live Gemini API (`-featureTest`, `-ge
 - Setup no longer says input monitoring is needed for teaching: you can skip it.
 - Apps in the notch: opening an app right after switching "other desktops" on or off no longer closes it again.
 - Apps in the notch: the list of windows is tidy again. The search icon no longer covers the text, the list starts at the top, and the panel is only as tall as it needs to be.
+- Apps in the notch: closing is smooth. When you click another window it stays in view while the notch folds away right away; before, a black square with an icon covered it and stood still for a moment.

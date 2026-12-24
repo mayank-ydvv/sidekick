@@ -10,6 +10,16 @@ final class DockTests: XCTestCase {
 
     // MARK: Geometry
 
+    func testKnowsWhenTheDockedWindowIsOutOfSight() {
+        let docked = CGRect(x: 293, y: 33, width: 884, height: 499)
+        XCTAssertTrue(DockPolicy.isHidden(docked, inFront: [CGRect(x: 0, y: 33, width: 1470, height: 850)]))
+        XCTAssertTrue(DockPolicy.isHidden(docked, inFront: [docked.insetBy(dx: 1, dy: 1)]), "rounding")
+        XCTAssertFalse(DockPolicy.isHidden(docked, inFront: []))
+        XCTAssertFalse(DockPolicy.isHidden(docked, inFront: [CGRect(x: 40, y: 500, width: 420, height: 300)]), "only a corner")
+        let half = CGRect(x: 293, y: 33, width: 442, height: 499)
+        XCTAssertFalse(DockPolicy.isHidden(docked, inFront: [half, half.offsetBy(dx: 400, dy: 0)]), "two halves with a gap")
+    }
+
     func testWindowHangsDirectlyBelowTheNotchBand() {
         let clearance = DockGeometry.clearance(notch: notch, menuBarHeight: 33)
         XCTAssertEqual(clearance, 33)

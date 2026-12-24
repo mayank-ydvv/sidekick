@@ -21,6 +21,7 @@ enum AppsProbe {
         if step == "look" { say("waiting to go back: \(env.apps.windowsWaiting)"); exit(0) }
 
         if step == "smooth" { await smooth(env, app, home, bundleID, say); exit(0) }
+        if step == "away" { await away(env, app, home, bundleID, say); exit(0) }
         if step == "keys" { await keys(env, app, home, bundleID, say); exit(0) }
         if step == "full" { await overFullScreen(env, app, home, bundleID, say); exit(0) }
         if step == "hidden" { await hiddenScreen(env, app, home, bundleID, say); exit(0) }
@@ -108,6 +109,38 @@ enum AppsProbe {
             }
         }
         meter.stop()
+    }
+
+    /// Films three ways to close: another app's big window comes forward, a small one does, and the shortcut.
+    private static func away(_ env: AppEnvironment, _ app: NSRunningApplication, _ home: CGRect, _ id: String, _ say: (String) -> Void) async {
+        func tell(_ to: String, _ s: String) { DistributedNotificationCenter.default().postNotificationName(.init(to), object: s, userInfo: nil, deliverImmediately: true) }
+        guard let folder = LaunchFlags.string("appsProbeFilm"),
+              let other = NSRunningApplication.runningApplications(withBundleIdentifier: "com.example.fulltest").first else { return say("needs -appsProbeFilm and the second test app") }
+        var o = AppsInNotchSettings()
+        o.otherDesktops = false
+        env.apps.probe(options: o.options)
+        await sleep(1)
+        for way in ["big", "small", "shortcut"] {
+            tell("com.example.fulltest", way == "small" ? "small" : "big")
+            await sleep(0.4)
+            env.apps.openForProbe(id)
+            let asked = Date()
+            while Date().timeIntervalSince(asked) < 8, env.apps.stateForProbe?.state != "docked" { await sleep(0.02) }
+            guard env.apps.stateForProbe?.state == "docked", let panel = env.apps.stateForProbe?.panel else { say("\(way): never opened"); continue }
+            await sleep(1)
+            let film = AppsProbeFilm()
+            do { try await film.start(area: CGRect(x: panel.minX, y: 0, width: panel.width, height: panel.height + 20)) } catch { say("can't film: \(error)"); return }
+            await sleep(0.5)
+            let t = CACurrentMediaTime()
+            if way == "shortcut" { env.apps.close() } else {
+                AXUIElementSetAttributeValue(AXUIElementCreateApplication(other.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+            }
+            while CACurrentMediaTime() - t < 1, env.apps.stateForProbe?.state != "closed" { await sleep(0.001) }
+            let noticed = Int((CACurrentMediaTime() - t) * 1000)
+            await sleep(1)
+            let n = await film.save(since: t, to: URL(fileURLWithPath: folder).appendingPathComponent(way))
+            say("\(way): noticed after \(noticed) ms, \(n) pictures, back \(frame(app) == home), waiting \(env.apps.windowsWaiting)")
+        }
     }
 
     /// Presses the shortcut you chose, then ⌃⌘1, as a keyboard would, so the whole way from the key to the window is

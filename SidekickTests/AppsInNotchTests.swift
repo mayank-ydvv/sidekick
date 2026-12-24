@@ -83,10 +83,11 @@ final class AppsInNotchTests: XCTestCase {
     }
 
     @MainActor func testRealScreensLeaveOutTheHiddenOne() {
-        // No hidden screen here: every screen counts, and none is mistaken for it.
-        XCTAssertEqual(NSScreen.real.count, NSScreen.screens.count)
-        XCTAssertEqual(NSScreen.realLayout.count, NSScreen.screens.count)
-        XCTAssertTrue(NSScreen.screens.allSatisfy { !HiddenScreens.contains($0.displayID ?? 0) })
+        // Every screen counts, except the hidden one of a Sidekick in use while the tests run.
+        let seen = NSScreen.screens.filter { $0.localizedName != "Sidekick hidden screen" }
+        XCTAssertEqual(NSScreen.real, seen)
+        XCTAssertEqual(NSScreen.realLayout.count, seen.count)
+        XCTAssertTrue(seen.allSatisfy { !HiddenScreens.contains($0.displayID ?? 0) })
         XCTAssertTrue(NSScreen.focused.isReal)
     }
 

@@ -251,7 +251,7 @@ final class NativeSession: NSObject {
     /// How long the cover takes to fade away after an opening, or in before a closing.
     static let coverFade: TimeInterval = 0.15
     /// Closing has to wait for the cover before the window can leave, so it's quicker.
-    static let closingFade: TimeInterval = 0.1
+    static let closingFade: TimeInterval = 0.08
 
     private func setCover(_ processID: pid_t?, radius: CGFloat = DockGeometry.defaultCornerRadius) {
         guard let workspace = host.workspace else { return }
@@ -280,6 +280,21 @@ final class NativeSession: NSObject {
 
     // MARK: Closing
 
+    /// The ordinary windows in front of the docked one, and the first one of the app that is just coming forward
+    /// (macOS says so a moment before its window is there).
+    private func framesInFront(of docked: WindowDock.Docked, comingForward: pid_t? = nil) -> [CGRect] {
+        let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        guard let index = rows.firstIndex(where: { $0[kCGWindowNumber as String] as? UInt32 == docked.identity.windowID }) else { return [] }
+        func ordinary(_ row: [String: Any]) -> Bool {
+            row[kCGWindowLayer as String] as? Int == 0 && row[kCGWindowAlpha as String] as? Double ?? 1 > 0.99
+                && row[kCGWindowOwnerPID as String] as? pid_t != getpid()
+        }
+        let coming = comingForward.flatMap { pid in rows.first { $0[kCGWindowOwnerPID as String] as? pid_t == pid && ordinary($0) } }
+        return (rows[..<index].filter(ordinary) + [coming].compactMap { $0 }).compactMap {
+            ($0[kCGWindowBounds as String] as? NSDictionary).flatMap(CGRect.init(dictionaryRepresentation:))
+        }
+    }
+
     /// The overlay closed or switched away from docking: stop watching the pointer.
     func end() {
         removeWatchers()
@@ -292,7 +307,7 @@ final class NativeSession: NSObject {
     /// the previous app only while the person is still in the docked app or in Dropy.
     /// - Returns: false when no adoption belongs to this session.
     func close(panel: OverlayPanel, backdrop: MorphBackdropView?, content: NSView?, workspace: OverlayWorkspaceView?,
-               wasDocked: Bool, putsBack: Bool, returnsFocus: Bool, previous: NSRunningApplication?) -> Bool {
+               wasDocked: Bool, putsBack: Bool, returnsFocus: Bool, previous: NSRunningApplication?, hidden: Bool) -> Bool {
         guard let session else { return false }
         self.session = nil
         panel.ignoresMouseEvents = true
@@ -300,34 +315,38 @@ final class NativeSession: NSObject {
         let preferences = host.preferences
         let closeStarted = CACurrentMediaTime()
         let closingGeneration = host.generation
-        let fade = wasDocked && !OverlayMotion.reduced ? Self.closingFade : 0
+        let fade = wasDocked && !hidden && !OverlayMotion.reduced ? Self.closingFade : 0
+        if hidden { host.morphClosed(panel, backdrop: backdrop, content: content, sharp: true, keepsHole: true) }
         _ = dock.finishSession(session, coverFade: fade, putsBack: putsBack, keepsOnStage: { identity in
             let value = preferences.value
             guard value.interaction == .fullApp, value.keepsPinnedAppReady else { return false }
             return value.favoriteApps.contains { $0.id == identity.bundleIdentifier }
         }, willRestore: { docked in
-            guard let workspace else { return }
-            workspace.cover.show(processID: docked.identity.processID)
+            guard let workspace, !hidden else { return }
             workspace.previewShell.layer?.cornerRadius = docked.cornerRadius
             let shown = workspace.coversWindow
+            // Plain black, like the outline it goes away with: an icon popping up for a moment looked like a glitch.
+            if !shown { workspace.cover.show(processID: nil) }
             workspace.coversWindow = true
             workspace.layoutSubtreeIfNeeded()
-            // The window is still in place under the cover, so the app dissolves into
-            // its icon before it moves away.
             guard !shown, fade > 0 else { return }
-            workspace.previewShell.alphaValue = 0
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = fade
-                workspace.previewShell.animator().alphaValue = 1
-            }
+            // On the layer itself: a view shown a moment ago doesn't fade through its animator, it just appears.
+            let appear = CABasicAnimation(keyPath: "opacity")
+            appear.fromValue = 0
+            appear.toValue = 1
+            appear.duration = fade
+            appear.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            workspace.previewShell.layer?.add(appear, forKey: "cover")
         }, didRestore: { [weak self] source, stages in
             guard let self else { return }
-            backdrop?.hole = nil
             if putsBack {
-                NSLog("notch apps: timing: closed home=%.1fms staged=%@", (CACurrentMediaTime() - closeStarted) * 1000,
-                      stages ? "yes" : "no")
+                NSLog("notch apps: timing: closed home=%.1fms staged=%@ hidden=%@", (CACurrentMediaTime() - closeStarted) * 1000,
+                      stages ? "yes" : "no", hidden ? "yes" : "no")
             }
-            self.host.morphClosed(panel, backdrop: backdrop, content: content, sharp: true)
+            if !hidden {
+                backdrop?.hole = nil
+                self.host.morphClosed(panel, backdrop: backdrop, content: content, sharp: true, keepsHole: false)
+            }
             // A reopened overlay owns focus now, even if its source is the same app.
             guard self.host.generation == closingGeneration else { return }
             let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
@@ -436,7 +455,9 @@ final class NativeSession: NSObject {
         guard !DockPolicy.clickIsInside(point: point, body: body, windows: windows, ownProcessID: getpid(),
                                         sourceProcessID: docked.identity.processID) else { return }
         NSLog("notch apps: dismiss: click outside the docked app")
-        host.close(returnsFocus: false, putsBack: true)
+        // The clicked window comes forward by itself.
+        let clicked = windows.first { $0.layer == 0 && $0.processID != getpid() }.map { [$0.bounds] } ?? []
+        host.close(returnsFocus: false, putsBack: true, hidden: DockPolicy.isHidden(docked.frame, inFront: framesInFront(of: docked) + clicked))
     }
 
     /// Another app came to the front: its windows would rise over the docked one, so
@@ -450,7 +471,7 @@ final class NativeSession: NSObject {
                                           sourceProcessID: docked.identity.processID,
                                           ownProcessID: getpid()) else { return }
         NSLog("notch apps: dismiss: switched to another app")
-        host.close(returnsFocus: false, putsBack: true)
+        host.close(returnsFocus: false, putsBack: true, hidden: DockPolicy.isHidden(docked.frame, inFront: framesInFront(of: docked, comingForward: pid)))
     }
 
     /// An app quit. Returns true when it was the docked one: its window went with it,

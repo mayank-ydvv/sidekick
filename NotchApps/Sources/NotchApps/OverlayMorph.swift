@@ -95,7 +95,18 @@ final class MorphBackdropView: NSView {
     /// composite, so it is removed once the outline settles.
     @discardableResult
     func morph(from start: NotchShape, to end: NotchShape, motion: NotchMorph.Motion,
-               clipping content: NSView? = nil) -> TimeInterval {
+               clipping content: NSView? = nil, keepsHole: Bool = false) -> TimeInterval {
+        if keepsHole, let hole {
+            // The moving outline is drawn around the hole too, so what is behind it stays in view all the time.
+            let around = CAShapeLayer(), path = CGMutablePath()
+            path.addRect(bounds)
+            path.addRoundedRect(in: hole.rect, cornerWidth: hole.radius, cornerHeight: hole.radius)
+            around.frame = bounds
+            around.fillRule = .evenOdd
+            around.path = path
+            layer?.mask = around
+            self.hole = nil
+        }
         let frames = NotchMorph.frames(from: start, to: end, motion: motion)
         set(end)
         active = (frames.shapes, frames.duration, CACurrentMediaTime())
